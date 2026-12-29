@@ -138,7 +138,7 @@ This document formally captures MediFlow's key architectural decisions, the alte
 
 - **Status:** Provisional *(depends on Client Question Q6 — whether buffers are required)*
 - **Context:** If a doctor has a non-zero `buffer_minutes` setting, checking buffer overlaps only in PL/pgSQL leaves out-of-band inserts unguarded and risks breaking historical checks when `buffer_minutes` changes later.
-- **Decision:** If buffers are confirmed in Q6, snapshot `buffer_minutes_snapshot` on each `appointments` row and store a generated/maintained `blocked_range` (`tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')`), using `blocked_range` directly in the `btree_gist` exclusion constraint.
+- **Decision:** If buffers are confirmed in Q6, snapshot `buffer_minutes_snapshot` on each `appointments` row and maintain a plain `NOT NULL` column `blocked_range tstzrange` via a **`BEFORE INSERT OR UPDATE` trigger** computing `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')`, guarded by a `CHECK` constraint (`lower(blocked_range) = slot_start AND upper(blocked_range) >= slot_end AND lower_inc(blocked_range) AND NOT upper_inc(blocked_range)`). Use `blocked_range` directly in the `btree_gist` exclusion constraint. *(Do **not** use a PostgreSQL `GENERATED ... STORED` column because `timestamptz + interval` is `STABLE`, not `IMMUTABLE`, and PostgreSQL rejects it in generated columns and index expressions.)*
 - **Alternatives Considered:**
   1. *Application/RPC check only:* Vulnerable to direct SQL writes bypassing buffer rules.
 - **Consequences:** Buffer integrity is enforced atomically at DB level and insulated from retroactive schedule changes. If Q6 confirms `buffer_minutes = 0`, keep the simpler `slot_start`/`slot_end` exclusion range.
@@ -183,7 +183,7 @@ This document formally captures MediFlow's key architectural decisions, the alte
 
 - **Status:** Proposed (Pending Review)
 - **Context:** Async workers and external webhooks operate out of order; slow workers overlapping after a stale-lock timeout can double-send emails or regress `delivered` back to `sent`.
-- **Decision:** Assign a `lock_token uuid` on every worker claim and update rows conditionally (`WHERE id = $1 AND lock_token = $2 AND status = 'processing'`). Enforce monotonic transitions so delayed worker writes or replayed webhooks never regress terminal/later states (`delivered`, `bounced`, `cancelled`).
+- **Decision:** Assign a `lock_token uuid` on every worker claim (`FOR UPDATE SKIP LOCKED`) and update rows conditionally (`WHERE id = $1 AND lock_token = $2 AND status = 'processing'`). Keep lease duration (`p_lease_seconds`, e.g., 300 s) strictly larger than `batch_size × http_timeout` (e.g., 10–15 rows × 10 s), and re-verify `lock_token` + appointment status immediately before each external Resend HTTP call. Enforce monotonic transitions so delayed worker writes or replayed webhooks never regress terminal/later states (`delivered`, `bounced`, `cancelled`). *(Note: fencing tokens prevent stale DB overwrites; duplicate HTTP calls on crash-mid-send rely on the provider's `Idempotency-Key` within its dedup window.)*
 - **Alternatives Considered:**
   1. *Unconditional `UPDATE notifications SET status = ...`:* Prone to race conditions between worker completion and fast provider webhooks.
 - **Consequences:** Eliminates out-of-order state regression and dramatically reduces duplicate sends under worker stalls.

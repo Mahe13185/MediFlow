@@ -71,7 +71,7 @@ Every table in `public` has `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;` and
 - `private.current_patient_id()` → returns `patients.id` where `profile_id = auth.uid()`.
 - `private.current_doctor_id()` → returns `doctors.id` where `profile_id = auth.uid()`.
 - `private.is_staff()` → returns `true` for `'admin'` or `'receptionist'`.
-- `private.doctor_has_patient_relationship(target_patient_id uuid)` → returns `true` if the current doctor has at least one active or completed appointment (`status IN ('confirmed','checked_in','in_consultation','completed')`) with `target_patient_id` *(strictly scopes doctor PHI access to their own patients; excludes purely cancelled or reassigned-away rows — confirm clinical lookback window with hospital!)*.
+- `private.doctor_has_patient_relationship(target_patient_id uuid)` → returns `true` if the current doctor has at least one active or completed appointment (`status IN ('confirmed','checked_in','in_consultation','completed')`) with `target_patient_id` *(strictly scopes doctor PHI access to their own patients; excludes `cancelled` and `rescheduled`-away rows. **Unresolved hospital policy:** exact post-visit retention/lookback duration for completed visits—e.g., indefinite vs. 90 days vs. 1 year—and whether deactivated doctors retain any read-only historical view are pending client sign-off under Q15/Q21; no duration is assumed yet.)*
 
 ### Hardening Checklist for Views & Column Grants
 

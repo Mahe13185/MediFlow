@@ -4,21 +4,70 @@
 
 MediFlow is a dedicated, commercial hospital appointment and management platform designed for a single hospital. Built with React, TypeScript, Tailwind CSS, `shadcn/ui`, Supabase (PostgreSQL, Auth, Storage, Edge Functions, Cron), and Resend.
 
-> **Current Status:** Phase 1 — Initial Project Foundation (Architecture & Documentation Complete).
-> Application code, dependencies, and Git repository have **not** been initialized yet pending review and approval.
+> **Current Status:** Phase 2 — Project Initialization & Design System.
+> React, TypeScript (`strict`), Vite, Tailwind CSS v4, `shadcn/ui` primitives, routing shells, linting, formatting, and unit tests are initialized. Database migrations, authentication, appointment booking, notifications, and document uploads are **not** yet implemented.
+
+---
+
+## Local Development Setup
+
+### Prerequisites
+
+- **Node.js:** v20+ (verified on `v20.20.2`)
+- **npm:** v10+ (verified on `10.8.2`)
+
+### Steps
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Create local environment file (browser-safe variables only)
+cp .env.example .env.local
+
+# 3. Start the development server (http://localhost:5173)
+npm run dev
+```
+
+> **Security Rule:** Only `VITE_*` public configuration belongs in `.env.local`. Never place `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, database passwords, or webhook secrets in frontend environment files.
+
+### Available Scripts
+
+| Command                | Purpose                                                        |
+| ---------------------- | -------------------------------------------------------------- |
+| `npm run dev`          | Start Vite dev server on `http://localhost:5173`               |
+| `npm run build`        | Type-check (`tsc -b`) and build production bundle into `dist/` |
+| `npm run preview`      | Preview the built production bundle locally                    |
+| `npm run typecheck`    | Run strict TypeScript type-checking (`tsc --noEmit`)           |
+| `npm run lint`         | Run ESLint (type-aware TypeScript + React Hooks checks)        |
+| `npm run format`       | Format files with Prettier                                     |
+| `npm run format:check` | Verify Prettier formatting                                     |
+| `npm run test`         | Run Vitest unit and component tests once                       |
+| `npm run test:watch`   | Run Vitest in interactive watch mode                           |
+| `npm run check`        | Run typecheck, lint, format check, and tests together          |
+
+### Portal Preview Routes
+
+- `/` — Public overview & portal directory
+- `/design-system` — Live MediFlow tokens, typography, accessible components & status badges
+- `/auth` — Phase 4 placeholder (no fake login)
+- `/patient` — Patient portal UI shell
+- `/doctor` — Doctor portal UI shell
+- `/helpdesk` — Help Desk portal UI shell
+- `/admin` — Admin portal UI shell
 
 ---
 
 ## Brand Identity
 
-| Color | Hex | Usage |
-| --- | --- | --- |
-| Deep Teal | `#005450` | Primary brand, headings, primary actions |
-| Turquoise | `#07C4A9` | Accents, focus rings, indicators *(pair with dark text on light fills)* |
-| Soft Mint | `#E7F5F1` | Subtle tints, selected slots, callouts |
-| White | `#FFFFFF` | Cards, forms, modals |
-| Background | `#F5F7F6` | Page canvas |
-| Primary Text | `#263C38` | Body copy and primary UI text |
+| Color        | Hex       | Usage                                                                   |
+| ------------ | --------- | ----------------------------------------------------------------------- |
+| Deep Teal    | `#005450` | Primary brand, headings, primary actions                                |
+| Turquoise    | `#07C4A9` | Accents, focus rings, indicators _(pair with dark text on light fills)_ |
+| Soft Mint    | `#E7F5F1` | Subtle tints, selected slots, callouts                                  |
+| White        | `#FFFFFF` | Cards, forms, modals                                                    |
+| Background   | `#F5F7F6` | Page canvas                                                             |
+| Primary Text | `#263C38` | Body copy and primary UI text                                           |
 
 ---
 
@@ -53,4 +102,4 @@ All architectural, database, security, workflow, and delivery planning lives in 
 
 ## Next Step
 
-Review the foundation documentation and resolve the priority open questions listed in [REQUIREMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/REQUIREMENTS.md#L121-L157). Upon approval, proceed to **Phase 2: Project Initialization & Design System**.
+Review the Phase 2 frontend foundation and design system, and confirm client answers to the blocking Phase 3/5 questions in [REQUIREMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/REQUIREMENTS.md#L121-L162) before proceeding to **Phase 3: Supabase Configuration & Database Migrations**.

@@ -1,0 +1,148 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/*
+ * MediFlow Design System Tokens
+ *
+ * Brand Palette:
+ *   Deep Teal:    #005450  (primary actions, headings, active nav — AAA on white/soft mint)
+ *   Turquoise:    #07C4A9  (accents, focus rings, indicators — do NOT use as text on light fills)
+ *   Soft Mint:    #E7F5F1  (surface tint, active/selected surfaces, subtle callouts)
+ *   White:        #FFFFFF  (cards, modals, elevated surfaces)
+ *   Background:   #F5F7F6  (application canvas)
+ *   Primary Text: #263C38  (body copy, labels — AAA on white/soft mint)
+ */
+
+@theme inline {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Core Brand Tokens */
+  --color-deep-teal: #005450;
+  --color-turquoise: #07c4a9;
+  --color-soft-mint: #e7f5f1;
+  --color-canvas: #f5f7f6;
+  --color-ink: #263c38;
+
+  /* Semantic shadcn/ui-compatible Tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Radii */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Subtle Healthcare Elevation */
+  --shadow-soft: 0 1px 2px rgba(0, 84, 80, 0.04), 0 4px 16px rgba(0, 84, 80, 0.04);
+  --shadow-card: 0 1px 3px rgba(38, 60, 56, 0.05), 0 10px 30px rgba(0, 84, 80, 0.05);
+}
+
+:root {
+  --radius: 0.75rem;
+
+  --background: #f5f7f6;
+  --foreground: #263c38;
+
+  --card: #ffffff;
+  --card-foreground: #263c38;
+
+  --popover: #ffffff;
+  --popover-foreground: #263c38;
+
+  --primary: #005450;
+  --primary-foreground: #ffffff;
+
+  --secondary: #e7f5f1;
+  --secondary-foreground: #005450;
+
+  --muted: #eef3f1;
+  --muted-foreground: #4c625d;
+
+  --accent: #e7f5f1;
+  --accent-foreground: #005450;
+
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+
+  --warning: #b54708;
+  --warning-foreground: #ffffff;
+
+  --info: #0e5a7b;
+  --info-foreground: #ffffff;
+
+  --border: #d7e2de;
+  --input: #c6d4cf;
+  --ring: #07c4a9;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground min-h-screen;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: #005450;
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 2px solid #07c4a9;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

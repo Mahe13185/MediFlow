@@ -79,4 +79,4 @@ flowchart LR
 - DNS records configured and verified: **SPF**, **DKIM**, and **DMARC**.
 - Resend webhook endpoint protected by HMAC signature verification.
 - Separate Resend API key & test recipients in Staging so synthetic tests never email real patients.
-- Cron trigger uses a Vault-stored secret header verified with constant-time comparison (`crypto.timingSafeEqual` / SHA-256) in `dispatch-notifications`. Only `dispatch-notifications` and `webhooks/resend` deploy with `--no-verify-jwt`; all other Edge Functions enforce JWT verification.
+- Cron trigger uses a Vault-stored secret header (`X-Cron-Secret`) verified with SHA-256 + constant-time comparison (`timingSafeEqual`) in `dispatch-notifications`; fails closed if secret is missing. Only `dispatch-notifications` and `webhooks/resend` deploy with `--no-verify-jwt` (`webhooks/resend` verifies raw-body Svix HMAC headers `svix-id`, `svix-timestamp`, `svix-signature` with a 5-minute replay window before JSON parsing); all other Edge Functions enforce JWT verification.

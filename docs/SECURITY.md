@@ -83,7 +83,11 @@ MediFlow processes **sensitive personal and health data (PHI)**. Security is tre
   - `Referrer-Policy: strict-origin-when-cross-origin`.
 - **XSS Prevention:** React escaping by default; never use `dangerouslySetInnerHTML` for user or ticket content.
 - **CORS:** Edge Functions restrict `Access-Control-Allow-Origin` to configured hospital app origins (no wildcard `*` in production).
-- **Edge Function JWT Verification:** Only `dispatch-notifications` (protected by Vault secret constant-time check) and `webhooks/resend` (protected by HMAC signature verification) disable gateway JWT verification (`--no-verify-jwt`). All other Edge Functions require valid Supabase Auth JWTs and verify `profiles.is_active = true`.
+- **Edge Function JWT Verification:** Only `dispatch-notifications` and `webhooks/resend` deploy with `--no-verify-jwt`. Both **fail closed** if their secret env var is empty/missing:
+  - `dispatch-notifications`: `POST` only; validates `X-Cron-Secret` header (read from Supabase Vault by `pg_cron`) against `CRON_DISPATCH_SECRET` using SHA-256 + constant-time byte comparison (`timingSafeEqual`); returns minimal status with no PHI.
+  - `webhooks/resend`: `POST` only; verifies raw request body HMAC signature headers (`svix-id`, `svix-timestamp`, `svix-signature` for Resend/Svix) **before** JSON parsing, rejects timestamps older than 5 minutes (replay protection), constant-time compares signatures, and deduplicates `svix-id` against `last_webhook_event_id`.
+  - `submit-doctor-application` keeps gateway JWT verification **enabled** (public browsers authenticate with the project `anon` key JWT) alongside strict Zod validation, rate limiting, and optional bot/CAPTCHA protection (pending client decision).
+  - All other Edge Functions require valid authenticated user JWTs and verify `profiles.is_active = true`.
 - **Rate Limiting:** Applied on sensitive endpoints (auth, doctor onboarding submission, patient lookup, email sending, signed URL generation) using Edge Function rate limits / gateway controls.
 
 ---

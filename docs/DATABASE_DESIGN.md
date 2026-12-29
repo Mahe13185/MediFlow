@@ -231,7 +231,7 @@ Central scheduling table with **database-level double-booking protection**.
 | `slot_start` | `timestamptz` | NOT NULL |
 | `slot_end` | `timestamptz` | NOT NULL, `CHECK (slot_end > slot_start)` |
 | `buffer_minutes_snapshot` | `integer` | NOT NULL DEFAULT `0`, `CHECK (buffer_minutes_snapshot BETWEEN 0 AND 60)` *(provisional pending Q6 — ADR-10)* |
-| `blocked_range` | `tstzrange` | Generated stored column `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')` *(used by exclusion constraint if buffers enabled)* |
+| `blocked_range` | `tstzrange` | NOT NULL — **trigger-maintained** column *(NOT `GENERATED`, because `timestamptz + interval` is `STABLE`, not `IMMUTABLE`, in PostgreSQL!)*. Maintained by `BEFORE INSERT OR UPDATE` trigger as `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')`, with `CHECK (lower(blocked_range) = slot_start AND upper(blocked_range) >= slot_end AND lower_inc(blocked_range) AND NOT upper_inc(blocked_range))`. |
 | `status` | `text` | NOT NULL DEFAULT `'confirmed'`, `CHECK (status IN ('confirmed','checked_in','in_consultation','completed','cancelled','no_show','rescheduled'))` *(operational states conditional on Q10)* |
 | `booking_source` | `text` | NOT NULL, `CHECK (booking_source IN ('patient_portal','helpdesk','admin'))` |
 | `reason_for_visit` | `text` | Nullable *(brief non-sensitive booking note)* |
