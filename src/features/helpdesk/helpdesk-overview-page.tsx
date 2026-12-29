@@ -10,7 +10,9 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { PageHeader } from '@/components/shared/page-header';
+import { FloatingBackground } from '@/components/motion/floating-background';
+import { ScrollReveal } from '@/components/motion/scroll-reveal';
+import { StaggerContainer } from '@/components/motion/stagger-container';
 import { PhaseNotice } from '@/components/shared/phase-notice';
 import { StatCard } from '@/components/shared/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -45,17 +47,34 @@ export function HelpDeskOverviewPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        badge={<Badge variant="mint">Help Desk Portal</Badge>}
-        title="Help Desk Operations"
-        description="Look up patients, register walk-ins without email, check in arrivals, assist with scheduling, and review identity-change requests."
-        actions={
-          <Button variant="outline" onClick={() => void load()}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
-        }
-      />
+      <ScrollReveal direction="fade">
+        <section className="mf-hero-gradient relative overflow-hidden rounded-3xl p-6 text-white shadow-[var(--shadow-card)] sm:p-8">
+          <FloatingBackground variant="hero" />
+          <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <div className="space-y-2.5">
+              <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3]">
+                <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+                Help Desk Portal
+              </Badge>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
+                Help Desk Operations
+              </h1>
+              <p className="max-w-2xl text-sm text-white/85 sm:text-base">
+                Look up patients, register walk-ins without email, check in arrivals, assist with
+                scheduling, and review identity-change requests.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="shrink-0 border-white/30 bg-white/10 text-white hover:border-[#58e6d0] hover:bg-white/20 hover:text-white"
+              onClick={() => void load()}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
+        </section>
+      </ScrollReveal>
 
       {error ? (
         <Card className="border-[#f3c6c2] bg-[#fef1f0]/60">
@@ -76,13 +95,13 @@ export function HelpDeskOverviewPage() {
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
         </div>
       ) : stats ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" staggerMs={70}>
           <StatCard
             label="Today's Appointments"
             value={String(stats.todays_appointments)}
@@ -107,17 +126,19 @@ export function HelpDeskOverviewPage() {
             helper="Leave/deactivation follow-ups"
             icon={<Headphones className="h-5 w-5" />}
           />
-        </div>
+        </StaggerContainer>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#c5e6dc] bg-secondary/45 p-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-primary">
-              <Search className="h-4 w-4" aria-hidden="true" />
+      <StaggerContainer className="grid gap-4 md:grid-cols-3" staggerMs={75}>
+        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5 text-primary">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </div>
               <p className="text-sm font-semibold">Patient Lookup & Walk-Ins</p>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Find patients by ID, name, mobile, or email. Register walk-in patients without email
               and book assisted appointments.
             </p>
@@ -125,49 +146,64 @@ export function HelpDeskOverviewPage() {
           <Button asChild size="sm" className="w-fit">
             <Link to="/helpdesk/lookup">
               Open lookup
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight
+                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
             </Link>
           </Button>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#c5e6dc] bg-secondary/45 p-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-primary">
-              <CalendarClock className="h-4 w-4" aria-hidden="true" />
+        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5 text-primary">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+              </div>
               <p className="text-sm font-semibold">Appointment Operations</p>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Manually check in arrived patients and assist with cancellations or reassignments.
             </p>
           </div>
-          <Button asChild size="sm" variant="outline" className="w-fit bg-white">
+          <Button asChild size="sm" variant="outline" className="w-fit">
             <Link to="/helpdesk/appointments">
               Open queue
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight
+                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
             </Link>
           </Button>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#c5e6dc] bg-secondary/45 p-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-primary">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5 text-primary">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </div>
               <p className="text-sm font-semibold">Identity-Change Review</p>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Approve or reject patient requests to update legal names or dates of birth.
             </p>
           </div>
-          <Button asChild size="sm" variant="outline" className="w-fit bg-white">
+          <Button asChild size="sm" variant="outline" className="w-fit">
             <Link to="/helpdesk/identity-requests">
               Open reviews
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight
+                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
             </Link>
           </Button>
         </div>
-      </div>
+      </StaggerContainer>
 
-      <PhaseNotice message="Support ticket threads (Decision 13) and outbound custom outreach emails are deferred to a future release. Admin-only settings, audit logs, and notification retries remain restricted to Administrators." />
+      <ScrollReveal direction="up" delayMs={80}>
+        <PhaseNotice message="Support ticket threads (Decision 13) and outbound custom outreach emails are deferred to a future release. Admin-only settings, audit logs, and notification retries remain restricted to Administrators." />
+      </ScrollReveal>
     </div>
   );
 }

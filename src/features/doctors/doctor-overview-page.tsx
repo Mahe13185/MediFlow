@@ -10,6 +10,9 @@ import {
   Stethoscope,
   UserCircle,
 } from 'lucide-react';
+import { FloatingBackground } from '@/components/motion/floating-background';
+import { ScrollReveal } from '@/components/motion/scroll-reveal';
+import { StaggerContainer } from '@/components/motion/stagger-container';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -132,28 +135,46 @@ export function DoctorOverviewPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        badge={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="mint">Doctor Portal</Badge>
-            <Badge variant="outline" className="font-mono">
-              {profile.doctor_code}
-            </Badge>
+      <ScrollReveal direction="fade">
+        <section className="mf-hero-gradient relative overflow-hidden rounded-3xl p-6 text-white shadow-[var(--shadow-card)] sm:p-8">
+          <FloatingBackground variant="hero" />
+          <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3]">
+                  <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+                  Doctor Portal
+                </Badge>
+                <Badge className="border-white/25 bg-white/10 font-mono text-white">
+                  {profile.doctor_code}
+                </Badge>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
+                {profile.full_name}
+              </h1>
+              <p className="text-sm text-white/85 sm:text-base">
+                {profile.specialty} · {profile.department_name} · Central hours{' '}
+                {formatTimeShort(profile.operating_start_time)}–
+                {formatTimeShort(profile.operating_end_time)} IST
+              </p>
+            </div>
+            <Button
+              asChild
+              className="shrink-0 bg-white from-white to-white text-[#073b3a] hover:bg-[#e5f8f3] hover:from-[#e5f8f3] hover:to-[#e5f8f3]"
+            >
+              <Link to="/doctor/appointments">
+                View consultations
+                <ArrowRight
+                  className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Link>
+            </Button>
           </div>
-        }
-        title={profile.full_name}
-        description={`${profile.specialty} · ${profile.department_name} · Central hours ${formatTimeShort(profile.operating_start_time)}–${formatTimeShort(profile.operating_end_time)} IST`}
-        actions={
-          <Button asChild>
-            <Link to="/doctor/appointments">
-              View consultations
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </Button>
-        }
-      />
+        </section>
+      </ScrollReveal>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" staggerMs={75}>
         <StatCard
           label="Today's Consultations"
           value={String(todaysAppointments.length)}
@@ -178,61 +199,63 @@ export function DoctorOverviewPage() {
           helper={`Durations: ${profile.offered_durations_minutes.map((d) => `${d}m`).join(', ')}`}
           icon={<ShieldCheck className="h-5 w-5" />}
         />
-      </div>
+      </StaggerContainer>
 
       {/* Today's schedule snapshot */}
-      <Card className="border-[#c5e6dc]">
-        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-          <div className="space-y-1">
-            <CardTitle className="text-base">Today&apos;s Assigned Consultations</CardTitle>
-            <CardDescription>
-              All times in IST (Asia/Kolkata). Start consultations and record outcomes manually.
-            </CardDescription>
-          </div>
-          <Button asChild variant="outline" size="sm" className="shrink-0">
-            <Link to="/doctor/appointments">Open queue</Link>
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {todaysAppointments.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
-              No consultations are scheduled for today ({todayIst} IST).
+      <ScrollReveal direction="up" delayMs={80}>
+        <Card className="mf-card-interactive border-[#cfe5df]">
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div className="space-y-1">
+              <CardTitle className="text-base">Today&apos;s Assigned Consultations</CardTitle>
+              <CardDescription>
+                All times in IST (Asia/Kolkata). Start consultations and record outcomes manually.
+              </CardDescription>
             </div>
-          ) : (
-            <ul className="divide-y divide-border">
-              {todaysAppointments.slice(0, 5).map((a) => (
-                <li
-                  key={a.id}
-                  className="flex flex-col justify-between gap-2 py-3 text-sm first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={appointmentBadgeVariant(a.status)}>
-                        {formatAppointmentStatusLabel(a.status)}
-                      </Badge>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {a.appointment_code}
-                      </span>
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to="/doctor/appointments">Open queue</Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {todaysAppointments.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
+                No consultations are scheduled for today ({todayIst} IST).
+              </div>
+            ) : (
+              <ul className="divide-y divide-border">
+                {todaysAppointments.slice(0, 5).map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex flex-col justify-between gap-2 py-3 text-sm first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={appointmentBadgeVariant(a.status)}>
+                          {formatAppointmentStatusLabel(a.status)}
+                        </Badge>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {a.appointment_code}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-primary">
+                        {a.patient_name}{' '}
+                        <span className="font-mono text-xs font-normal text-muted-foreground">
+                          ({a.patient_code})
+                        </span>
+                      </p>
                     </div>
-                    <p className="font-semibold text-primary">
-                      {a.patient_name}{' '}
-                      <span className="font-mono text-xs font-normal text-muted-foreground">
-                        ({a.patient_code})
-                      </span>
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-medium text-muted-foreground">
-                    {formatSlotTime(a.slot_start)} IST · {a.duration_minutes}m
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                    <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                      {formatSlotTime(a.slot_start)} IST · {a.duration_minutes}m
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </ScrollReveal>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card className="border-[#c5e6dc]">
+      <StaggerContainer className="grid gap-4 md:grid-cols-2" staggerMs={80}>
+        <Card className="mf-card-interactive h-full border-[#cfe5df]">
           <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-primary">
@@ -267,7 +290,7 @@ export function DoctorOverviewPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </StaggerContainer>
     </div>
   );
 }

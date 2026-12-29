@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { LogOut, Menu, X } from 'lucide-react';
+import { ScrollProgressBar } from '@/components/motion/scroll-progress-bar';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { Button } from '@/components/ui/button';
 import { getPortalPathForRole } from '@/features/auth/auth-types';
@@ -20,6 +21,7 @@ export function PublicLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <ScrollProgressBar />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"

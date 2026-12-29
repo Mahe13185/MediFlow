@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ArrowLeft, LogOut, Menu, X } from 'lucide-react';
+import { FloatingBackground } from '@/components/motion/floating-background';
+import { PageTransition } from '@/components/motion/page-transition';
+import { ScrollProgressBar } from '@/components/motion/scroll-progress-bar';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +28,7 @@ interface PortalLayoutProps {
 export function PortalLayout({ portalName, portalDescription, navItems }: PortalLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { account, signOut } = useAuth();
+  const location = useLocation();
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
 
@@ -103,9 +107,15 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
         ) : null}
       </div>
 
-      <div className="border-b border-border/70 bg-secondary/45 px-5 py-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-primary">{portalName}</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{portalDescription}</p>
+      <div className="relative overflow-hidden border-b border-border/60 bg-gradient-to-br from-[#073b3a] to-[#087e75] px-5 py-4 text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-[#58e6d0]/20 blur-2xl"
+        />
+        <p className="relative text-[11px] font-semibold uppercase tracking-widest text-[#58e6d0]">
+          {portalName}
+        </p>
+        <p className="relative mt-1 text-xs leading-relaxed text-white/85">{portalDescription}</p>
       </div>
 
       <nav aria-label={`${portalName} navigation`} className="flex-1 space-y-1 overflow-y-auto p-3">
@@ -133,10 +143,10 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
               onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                  'group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                   isActive
-                    ? 'bg-secondary text-primary shadow-[inset_3px_0_0_0_#005450]'
-                    : 'text-foreground hover:bg-secondary/60 hover:text-primary',
+                    ? 'bg-gradient-to-r from-[#e5f8f3] to-[#f0fbf8] text-[#073b3a] shadow-[inset_3px_0_0_0_#087e75,0_2px_8px_-4px_rgba(7,59,58,0.18)]'
+                    : 'text-foreground hover:translate-x-0.5 hover:bg-secondary/65 hover:text-primary',
                 )
               }
             >
@@ -159,7 +169,9 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
   );
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="relative flex min-h-screen bg-background text-foreground">
+      <ScrollProgressBar />
+      <FloatingBackground variant="portal" />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
@@ -238,7 +250,9 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl flex-1 overflow-x-hidden px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8"
         >
-          <Outlet />
+          <PageTransition routeKey={location.pathname}>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
     </div>

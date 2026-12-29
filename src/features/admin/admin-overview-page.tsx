@@ -11,11 +11,13 @@ import {
   Stethoscope,
   Users,
 } from 'lucide-react';
-import { PageHeader } from '@/components/shared/page-header';
+import { FloatingBackground } from '@/components/motion/floating-background';
+import { ScrollReveal } from '@/components/motion/scroll-reveal';
+import { StaggerContainer } from '@/components/motion/stagger-container';
 import { StatCard } from '@/components/shared/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchAdminDashboardStats, type AdminDashboardStats } from '@/features/admin/admin-api';
 
@@ -40,19 +42,44 @@ export function AdminOverviewPage() {
     void load();
   }, [load]);
 
+  const totalPending = stats
+    ? stats.pending_doctor_applications +
+      stats.pending_credential_requests +
+      stats.pending_identity_requests
+    : 0;
+  const maxQueue = Math.max(totalPending, 1);
+
   return (
     <div className="space-y-8">
-      <PageHeader
-        badge={<Badge variant="mint">Admin Portal</Badge>}
-        title="Hospital Administration"
-        description="Live operational overview covering doctors, patients, appointments, resolution tasks, notification health, audit logs, and hospital settings."
-        actions={
-          <Button type="button" variant="outline" onClick={() => void load()}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
-        }
-      />
+      <ScrollReveal direction="fade">
+        <section className="mf-hero-gradient relative overflow-hidden rounded-3xl p-6 text-white shadow-[var(--shadow-card)] sm:p-8">
+          <FloatingBackground variant="hero" />
+          <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <div className="space-y-2.5">
+              <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3]">
+                <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+                Admin Portal
+              </Badge>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
+                Hospital Administration
+              </h1>
+              <p className="max-w-2xl text-sm text-white/85 sm:text-base">
+                Live operational overview covering doctors, patients, appointments, resolution
+                tasks, notification health, audit logs, and hospital settings.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0 border-white/30 bg-white/10 text-white hover:border-[#58e6d0] hover:bg-white/20 hover:text-white"
+              onClick={() => void load()}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
+        </section>
+      </ScrollReveal>
 
       {error ? (
         <Card className="border-[#f3c6c2] bg-[#fef1f0]/60">
@@ -73,45 +100,91 @@ export function AdminOverviewPage() {
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
         </div>
       ) : stats ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Today's Appointments"
-            value={String(stats.todays_appointments)}
-            helper="IST hospital day"
-            icon={<CalendarClock className="h-5 w-5" />}
-          />
-          <StatCard
-            label="Active Patients"
-            value={String(stats.active_patients)}
-            helper={`${stats.active_doctors} active doctors`}
-            icon={<Users className="h-5 w-5" />}
-          />
-          <StatCard
-            label="Pending Reviews"
-            value={String(
-              stats.pending_doctor_applications +
-                stats.pending_credential_requests +
-                stats.pending_identity_requests,
-            )}
-            helper={`${stats.pending_doctor_applications} onboarding · ${stats.pending_identity_requests} identity · ${stats.pending_credential_requests} credential`}
-            icon={<Stethoscope className="h-5 w-5" />}
-          />
-          <StatCard
-            label="Attention Needed"
-            value={String(stats.failed_notifications + stats.open_resolution_tasks)}
-            helper={`${stats.open_resolution_tasks} resolution tasks · ${stats.failed_notifications} email alerts`}
-            icon={<Activity className="h-5 w-5" />}
-          />
-        </div>
+        <>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" staggerMs={70}>
+            <StatCard
+              label="Today's Appointments"
+              value={String(stats.todays_appointments)}
+              helper="IST hospital day"
+              icon={<CalendarClock className="h-5 w-5" />}
+            />
+            <StatCard
+              label="Active Patients"
+              value={String(stats.active_patients)}
+              helper={`${stats.active_doctors} active doctors`}
+              icon={<Users className="h-5 w-5" />}
+            />
+            <StatCard
+              label="Pending Reviews"
+              value={String(totalPending)}
+              helper={`${stats.pending_doctor_applications} onboarding · ${stats.pending_identity_requests} identity · ${stats.pending_credential_requests} credential`}
+              icon={<Stethoscope className="h-5 w-5" />}
+            />
+            <StatCard
+              label="Attention Needed"
+              value={String(stats.failed_notifications + stats.open_resolution_tasks)}
+              helper={`${stats.open_resolution_tasks} resolution tasks · ${stats.failed_notifications} email alerts`}
+              icon={<Activity className="h-5 w-5" />}
+            />
+          </StaggerContainer>
+
+          <ScrollReveal direction="up" delayMs={60}>
+            <Card className="border-[#cfe5df]">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Review Queue Breakdown (Live Data)</CardTitle>
+                <CardDescription>
+                  Distribution across doctor onboarding, patient identity, and credential updates.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-3">
+                {[
+                  {
+                    label: 'Doctor Onboarding',
+                    count: stats.pending_doctor_applications,
+                    barClass: 'from-[#073b3a] to-[#087e75]',
+                  },
+                  {
+                    label: 'Identity Requests',
+                    count: stats.pending_identity_requests,
+                    barClass: 'from-[#087e75] to-[#19c6b0]',
+                  },
+                  {
+                    label: 'Credential Updates',
+                    count: stats.pending_credential_requests,
+                    barClass: 'from-[#19c6b0] to-[#58e6d0]',
+                  },
+                ].map((bar) => (
+                  <div key={bar.label} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-foreground">{bar.label}</span>
+                      <span className="tabular-nums font-semibold text-primary">{bar.count}</span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className={`mf-progress-fill h-full rounded-full bg-gradient-to-r ${bar.barClass}`}
+                        style={{
+                          width:
+                            totalPending === 0
+                              ? '0%'
+                              : `${Math.max(Math.round((bar.count / maxQueue) * 100), bar.count > 0 ? 12 : 0)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </ScrollReveal>
+        </>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <StaggerContainer className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" staggerMs={65}>
         {[
           {
             title: 'Patient Lookup & Walk-Ins',
@@ -167,24 +240,29 @@ export function AdminOverviewPage() {
         ].map((card) => (
           <div
             key={card.to}
-            className="flex flex-col justify-between gap-4 rounded-xl border border-[#c5e6dc] bg-secondary/45 p-5"
+            className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5"
           >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-primary">
-                {card.icon}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5 text-primary">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+                  {card.icon}
+                </div>
                 <p className="text-sm font-semibold">{card.title}</p>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">{card.desc}</p>
             </div>
-            <Button asChild size="sm" variant="outline" className="w-fit bg-white">
+            <Button asChild size="sm" variant="outline" className="w-fit">
               <Link to={card.to}>
                 {card.cta}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowRight
+                  className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
               </Link>
             </Button>
           </div>
         ))}
-      </div>
+      </StaggerContainer>
     </div>
   );
 }
