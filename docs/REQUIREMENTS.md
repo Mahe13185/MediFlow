@@ -157,3 +157,14 @@ These assumptions enable sound architectural design without blocking Phase 1. Ea
 19. **Doctor reactivation:** Can a deactivated doctor ever be reactivated? *(Conflicting schedule edits are proposed to be **blocked** under `C-05`, pending hospital sign-off.)*
 20. **Patient self-overlap / concurrent visits (`C-04`):** Proposed rule blocks overlapping `confirmed` appointments for the same `patient_id` even across different doctors (dependents checked independently). *Still open:* confirm whether back-to-back/simultaneous diagnostics ever require an exception, and confirm patient overlap uses `[slot_start, slot_end)` rather than doctor buffer time.
 21. **Operational policies & admin tiers:** Can doctors ever cancel/reschedule appointments directly? How long after a `completed` visit should a doctor retain read access to patient profiles/documents (historical doctor access window — indefinite, 90 days, 1 year, or active care only)? Should `license_number` be visible on the public doctor directory? Are multiple Admin permission tiers (e.g., Super Admin vs. Operations Admin) required? What are the hospital's RPO/RTO expectations?
+
+
+---
+
+## Phase 6 Milestone 1 — Doctor Onboarding Implementation Notes
+
+- **Public Application (`/apply-doctor`):** Collects full name, email, mobile number, active department (via `public_departments_view`), specialization, qualifications, medical registration number, years of experience, and optional professional summary. Optional profile photo and registration/qualification proof uploads are deferred until Phase 11 secure private Storage upload flows are implemented. Aadhaar and PAN are excluded.
+- **Admin Review Queue (`/admin/doctors`):** Active Administrators only (Help Desk, Doctor, Patient, and anonymous callers are denied at PostgreSQL level). Supports status filters (`pending`, `approved`, `rejected`, `all`), explicit confirmation before approving/rejecting, mandatory rejection reason (≥ 5 characters), and previous-decision visibility.
+- **Account Provisioning Separation:** Application approval does **not** automatically create a Doctor account. Provisioning is executed idempotently through the trusted `provision-doctor` Edge Function (`service_role` server-side only) and `service_role`-restricted PostgreSQL RPCs. Failed provisioning leaves the application `approved` with `provisioning_status = 'failed'` for safe retry.
+- **Public Visibility (Decision 21):** `public_doctors_view` continues to hide `license_number` and only exposes `status = 'active'` doctors with `accepts_bookings = true`.
+- **Open Hospital Input:** Exact **credential verification SOP** remains pending hospital approval *(User-preferred proposal — pending hospital/client sign-off)*.

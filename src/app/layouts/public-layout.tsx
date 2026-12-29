@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 
 const PUBLIC_NAV = [
   { label: 'Overview', to: '/' },
+  { label: 'Apply as Doctor', to: '/apply-doctor' },
   { label: 'Design System', to: '/design-system' },
 ];
 
@@ -167,8 +168,7 @@ export function PublicLayout() {
             <span>Healthcare, connected.</span>
           </div>
           <p className="text-xs">
-            Phase 2 frontend foundation. Synthetic preview content only — not connected to live
-            patient data.
+            Local development build using synthetic data only — not deployed for live patient care.
           </p>
         </div>
       </footer>

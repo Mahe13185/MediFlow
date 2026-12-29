@@ -7,7 +7,7 @@ export function NotFoundPage() {
       <p className="tabular-nums text-sm font-semibold text-primary">404</p>
       <h1 className="mt-2 text-3xl font-bold text-primary">Page not found</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-        The page you requested does not exist in this Phase 2 portal foundation.
+        The page you requested does not exist or may have moved.
       </p>
       <Button asChild className="mt-6">
         <Link to="/">Back to home</Link>

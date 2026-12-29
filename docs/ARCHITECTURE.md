@@ -140,6 +140,14 @@ Summary highlights:
 
 ---
 
+## 6. Phase 8 Update — Notification Infrastructure (Local Supabase)
+
+- **Migration `20261229000015_notification_infrastructure.sql`** extends `public.notifications`, adds `public.notification_webhook_events`, installs `pg_cron` + `pg_net`, registers the Vault-backed `mediflow_dispatch_notifications` job (`* * * * *`, safe no-op until Vault secrets exist), and provides hardened worker/webhook/Admin RPCs.
+- **Edge Functions:** `supabase/functions/dispatch-notifications/index.ts`, `supabase/functions/resend-webhook/index.ts`, plus shared `_shared/email-templates.ts` and `_shared/svix.ts`.
+- **Double-checked reminder suppression:** `claim_pending_notifications` validates live appointment state at claim time, and `recheck_notification_before_send` re-validates immediately before each provider HTTP call.
+
+---
+
 ## 6. Deployment & Infrastructure Considerations
 
 - **Frontend Hosting:** Static build deployed to a reputable CDN host (e.g., Vercel / Cloudflare Pages / Netlify) with strict security headers (`CSP`, `HSTS`, `X-Frame-Options`, `Referrer-Policy`).

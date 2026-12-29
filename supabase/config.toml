@@ -46,3 +46,13 @@ password_requirements = "letters_digits"
 enabled = true
 double_confirm_changes = true
 enable_confirmations = true
+
+# Phase 8 Edge Functions:
+# Both endpoints disable gateway JWT checks ONLY because they enforce stronger
+# dedicated server-side authentication in code (constant-time cron secret / Admin JWT
+# for dispatch-notifications; raw-body Svix HMAC-SHA256 + replay check for resend-webhook).
+[functions.dispatch-notifications]
+verify_jwt = false
+
+[functions.resend-webhook]
+verify_jwt = false

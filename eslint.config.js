@@ -14,6 +14,7 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'src/types/database.types.ts',
+      'supabase/functions/**',
     ],
   },
   {

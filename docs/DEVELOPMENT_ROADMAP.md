@@ -93,3 +93,59 @@ Two small technical dependency refinements improve delivery safety and avoid rew
 - No hardcoded mock data left behind in production views.
 - Schema changes committed as forward-only SQL migrations.
 - Documentation updated when business rules or ADRs evolve.
+
+
+---
+
+## Phase 6 Milestone 1 Status
+
+- **Completed (local Supabase):** Public doctor application page (`/apply-doctor`), DB-backed validation & rate limiting, Admin-only review queue (`/admin/doctors`), approval/rejection separation from trusted idempotent account provisioning (`provision-doctor` Edge Function + `service_role` RPCs), audit logging, and outbox notifications.
+- **Deferred to subsequent Phase 6 milestones:** Doctor portal profile editing & `doctor_profile_change_requests` review, recurring schedule/availability management (`C-05`), leave/holiday management, doctor deactivation & reassignment workflows.
+- **Deferred to Phase 11:** Optional profile photo and registration/qualification proof file uploads via private signed URLs.
+
+---
+
+## Phase 8 Status — Notification Infrastructure
+
+- **Completed (local Supabase, mocked provider):** Migration `20261229000015_notification_infrastructure.sql` (extended outbox statuses, `notification_webhook_events` dedup ledger, fencing-token worker RPCs, monotonic webhook state machine, Admin monitoring/retry RPCs, doctor new-booking & Admin leave notices, Vault-backed `pg_cron` + `pg_net` dispatch hook), branded HTML-escaped email templates, Svix HMAC verifier, `dispatch-notifications` and `resend-webhook` Edge Functions, SQL/concurrency/HTTP/unit tests.
+- **Deferred to Phase 10 / Pre-Production:** Admin Portal Notification Health UI (`/admin/notifications`), Resend domain verification (SPF/DKIM/DMARC), and staging/production Vault secret provisioning.
+
+---
+
+## Phase 9 Status — Patient & Doctor Portal Polish
+
+- **Completed (local Supabase):**
+  - Accessible `PortalLayout` mobile drawer (focus trap, body scroll lock, Escape close, focus restore to menu trigger, `Soon` screen-reader labels, active nav indicator).
+  - **Patient Dashboard** (`/patient`): live upcoming appointments summary, pending replacement proposal alert, honest Phase 11 documents notice, Retry button on load errors (stale Phase 2/7/8 copy removed).
+  - **Patient Appointments** (`/patient/appointments`): `aria-pressed` doctor/slot selectors, remaining reschedule counter (`X/2`), loading/error states for reschedule slots, enriched Details dialog, explicit confirmation dialog for accepting/declining proposals, IST timezone labels.
+  - **Doctor Dashboard** (`/doctor`): live Today's Assigned Consultations panel (IST date match), upcoming active count, schedule/leave stats, Retry button.
+  - **Doctor Consultations** (`/doctor/appointments`): `Today` / `Active Queue` / `History` / `All` filter tabs, Details & immutable event history dialog, confirmation dialog before marking `no_show`, IST timezone labels (zero automatic status transitions).
+  - **Bundle Optimization:** Added Rollup `manualChunks` (`vendor-react`, `vendor-router`, `vendor-supabase`, `vendor-zod`, `vendor-radix`) eliminating the 703.42 kB entry chunk warning.
+
+---
+
+## Phase 10 Status — Admin & Help Desk Portals
+
+- **Completed (local Supabase):** Migration `20261229000016_admin_helpdesk_operations.sql`, live Admin Dashboard (`/admin`), Notification Health monitor & audited manual retry (`/admin/notifications`), Read-Only Audit Log Viewer (`/admin/audit-logs`), Hospital Settings management (`/admin/settings`), Help Desk live dashboard (`/helpdesk`), Patient Lookup & Walk-In Registration without email + assisted booking/cancellation (`/helpdesk/lookup`, `/admin/patients`), Staff Appointment Operations polish (filter tabs, Details timeline, cancellation confirmation dialog).
+- **Deferred:** Support tickets (Decision 13), outbound custom Help Desk emails, Document Management & private signed URLs (Phase 11).
+
+---
+
+## Phase 11 Status — Secure Document Management
+
+- **Completed (local Supabase):** Migration `20261229000017_secure_document_management.sql`, shared magic-byte validator (`_shared/file-validation.ts`), `document-upload` & `get-document-download-url` Edge Functions (`verify_jwt = true`, 60s signed URLs, orphan cleanup), Patient Documents (`/patient/documents` with soft-hide), Doctor Documents (`/doctor/documents` enforcing post-consultation window), Help Desk Documents (`/helpdesk/documents` audited), Admin metadata-only Documents (`/admin/documents`).
+- **Pre-Production Assessment Required:** Dedicated malware/virus/active-content scanning (magic-byte checks alone are not malware scanning).
+
+---
+
+## Phase 12 Status — Final QA, Security Hardening & Readiness Assessment
+
+- **Completed (local Supabase):** Full `SECURITY DEFINER` (80/80, `search_path = ""`), RLS/`FORCE RLS` (18/18), and Storage (0 policies) audit; origin-allowlisted CORS helper (`_shared/cors.ts`) replacing wildcard `*` across 4 Edge Functions; `<meta name="referrer">` baseline header; stale `"Phase 2"` copy cleanup; local synthetic PostgreSQL dump/restore drill; complete documentation suite (`FINAL_SECURITY_AUDIT.md`, `PRODUCTION_READINESS_CHECKLIST.md`, `BACKUP_AND_RESTORE.md`, `DEPLOYMENT_RUNBOOK.md`, `INCIDENT_RESPONSE.md`).
+- **Status:** Suitable for **synthetic-data staging deployment** after external infra/secret setup. **NOT approved for live patient data** until High-severity items (malware scanning, staff MFA, DPDP/legal sign-offs, hospital SOP approvals, production backups/PITR, CDN security headers, and Resend domain DNS) are completed.
+
+---
+
+## Phase 13 Status — Staging Prerequisite Inspection & Recovery Drill
+
+- **Completed locally (no remote resources created or deployed):** Inspected Supabase CLI (`3.8.0`), confirmed zero linked remote projects / no hosting config / uncommitted local changes on `main`; ran enhanced local synthetic restore drill covering schema, data, `FORCE RLS`, functions, triggers, RLS policies, and synthetic PDF SHA-256 round-trip; documented exact staging deployment commands in [DEPLOYMENT_RUNBOOK.md](file:///Users/mahendra/AI/MediFlow/docs/DEPLOYMENT_RUNBOOK.md).
+- **Awaiting explicit authorization & external accounts:** Dedicated Supabase staging project, staging frontend hosting + domain/HTTPS/CSP/HSTS headers, Resend staging domain (SPF/DKIM/DMARC), Edge Function secrets/Vault entries, staff MFA policy, and malware-scanning decision.

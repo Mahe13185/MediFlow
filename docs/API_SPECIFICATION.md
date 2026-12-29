@@ -122,3 +122,69 @@ All endpoints validate requests with Zod and verify JWTs (except intentionally p
 - **Mutation Idempotency (`ADR-13`):** `book_appointment` and `reschedule_appointment` accept an optional `p_idempotency_key` (UUID generated per attempt by client), uniquely scoped per **`(booked_by, idempotency_key)`** with a `request_fingerprint` check. Matching retries return the original committed appointment; mismatched parameters return `IDEMPOTENCY_CONFLICT` so keys can never leak another user's appointment.
 - **Pagination:** List queries use deterministic cursor or keyset pagination (`limit` max 100) sorted by indexed columns (`slot_start`, `created_at`).
 - **Rate Limits:** Public submission (`submit-doctor-application`) and Help Desk email endpoints enforce per-IP / per-user quotas to prevent abuse.
+
+
+---
+
+## 6. Phase 6 Milestone 1 — Doctor Onboarding API & Edge Function
+
+### PostgreSQL RPCs
+- `POST /rest/v1/rpc/submit_doctor_application` — public (`anon`, `authenticated`); returns `{ id, status: "pending", submitted_at }`.
+- `POST /rest/v1/rpc/list_doctor_applications` — active `admin` only; optional `p_status` filter (`pending`, `approved`, `rejected`).
+- `POST /rest/v1/rpc/review_doctor_application` — active `admin` only; `p_decision IN ('approved', 'rejected')`, `p_review_notes` required (≥ 5 chars) on rejection.
+- `service_role`-only RPCs: `begin_doctor_provisioning`, `complete_doctor_provisioning`, `fail_doctor_provisioning`, `find_auth_user_id_by_email`.
+
+### Edge Function
+- `POST /functions/v1/provision-doctor` (`verify_jwt = true`, active `admin` required)
+  - Body: `{ "application_id": "<uuid>" }`
+  - Success (`200`): `{ "doctor_id": "<uuid>", "doctor_code": "DR-...", "provisioning_status": "provisioned", "idempotent_replay": boolean }`
+  - In-progress conflict (`409`), invalid request (`400`), unauthorized (`401`/`403`), recoverable failure (`500` with `provisioning_status: "failed"`).
+
+---
+
+## 7. Phase 8 — Notification Infrastructure RPCs & Edge Functions
+
+### PostgreSQL RPCs
+- `service_role`-only (`SECURITY DEFINER`, `SET search_path = ''`):
+  - `claim_pending_notifications(p_batch_size, p_lease_seconds)`
+  - `recheck_notification_before_send(p_id, p_lock_token)`
+  - `mark_notification_sent(p_id, p_lock_token, p_provider_message_id)`
+  - `mark_notification_failed(p_id, p_lock_token, p_error, p_is_permanent, p_backoff_seconds)`
+  - `apply_notification_webhook_event(p_event_id, p_provider_message_id, p_event_type, p_event_at, p_error)`
+- Active `admin`-only:
+  - `get_notification_summary_admin()`
+  - `list_notifications_for_admin(p_status, p_limit)`
+  - `retry_notification_admin(p_notification_id)`
+
+### Edge Functions
+- `POST /functions/v1/dispatch-notifications` (`verify_jwt = false`; requires constant-time `X-Cron-Secret` OR active Admin JWT). Returns `{ claimed, sent, retried, permanently_failed, suppressed, stale_fenced }`.
+- `POST /functions/v1/resend-webhook` (`verify_jwt = false`; requires valid raw-body Svix HMAC headers `svix-id`, `svix-timestamp`, `svix-signature` within `±300s`). Returns `{ applied, outcome, notification_id?, status? }`.
+
+---
+
+## 8. Phase 10 — Admin & Help Desk Operational RPCs
+
+- Active `admin` only (`SECURITY DEFINER`, `SET search_path = ''`):
+  - `get_admin_dashboard_stats()`
+  - `list_audit_logs_admin(p_action, p_actor_role, p_entity_type, p_limit, p_offset)` (read-only)
+  - `get_hospital_settings_admin()`
+  - `update_hospital_settings_admin(...)` (validated & audited)
+- Active staff (`receptionist` / `admin`):
+  - `get_helpdesk_dashboard_stats()`
+  - `search_patients_for_staff(p_query, p_limit)` (minimum-necessary fields + wildcard-escaped + audited)
+  - `get_patient_appointments_for_staff(p_patient_id)`
+  - `register_walkin_patient(...)` (optional email, mandatory mobile, advisory-locked duplicate guard, DB-generated `MF-YYYY-000001`, audited)
+
+---
+
+## 9. Phase 11 — Secure Document Management RPCs & Edge Functions
+
+### PostgreSQL RPCs
+- Patient: `list_my_documents()`, `hide_my_document(p_document_id)` (soft-hide, audited)
+- Doctor: `list_doctor_accessible_patients()`, `list_doctor_documents(p_patient_id)` (strictly enforces `doctor_post_consult_access_days`)
+- Staff: `list_documents_for_staff(p_patient_id, p_limit)` (Help Desk: visible patient-uploaded docs; Admin: metadata-only oversight)
+- `service_role`-only: `authorize_document_upload`, `finalize_document_upload`, `authorize_document_download`
+
+### Edge Functions (`verify_jwt = true`)
+- `POST /functions/v1/document-upload` (`multipart/form-data`: `file`, `patient_id`, optional `appointment_id`, `category`, `title`, optional `idempotency_key`)
+- `POST /functions/v1/get-document-download-url` (`{ document_id, mode?: 'download' | 'preview' }`) — returns 60s signed URL after RBAC + audit log.

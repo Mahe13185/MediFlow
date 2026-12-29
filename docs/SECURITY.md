@@ -142,3 +142,45 @@ Engineering controls designed to support compliance (pending hospital legal coun
 - **Public Doctor Registration Number:** `license_number` is **hidden** from `public_doctors_view` until the hospital confirms its public disclosure policy.
 - **Guardian Adulthood Transition:** Guardian access is designed for **automatic revocation** at the legally applicable adulthood transition (`patient_account_access.adulthood_transition_date` hook). No legal age or consent wording is hardcoded until hospital legal counsel confirms it.
 - **Reactivation Controls:** Patient reactivation requires authorized Help Desk/Admin after identity verification; doctor reactivation requires Admin review of existing profile and credentials.
+
+
+---
+
+## Phase 6 Milestone 1 — Doctor Onboarding Security Controls
+
+- **Hardened `SECURITY DEFINER` RPCs:** Every new onboarding/review/provisioning function specifies `SET search_path = ''`, fully schema-qualified references, and explicit `REVOKE ALL` / `GRANT EXECUTE`.
+- **Zero Privilege Escalation:** `begin_doctor_provisioning`, `complete_doctor_provisioning`, `fail_doctor_provisioning`, and `find_auth_user_id_by_email` are granted to `service_role` **only** — no browser token can self-promote to `doctor`.
+- **Non-Enumerating Intake:** `submit_doctor_application` returns generic conflict messages for duplicate emails or registration numbers and never exposes existing applicants' details. Rate-limit rows store SHA-256 hashed emails in the unexposed `private` schema.
+- **Trusted Edge Function (`provision-doctor`):** Keeps `verify_jwt = true`, verifies caller JWT and active `admin` profile server-side, uses `inviteUserByEmail` (never hardcodes passwords), keeps `SUPABASE_SERVICE_ROLE_KEY` exclusively server-side, and marks `provisioning_status = 'failed'` safely for retries.
+- **Audit Hygiene:** `doctor_application.submitted`, `doctor_application.approved`, `doctor_application.rejected`, `doctor_application.provisioned`, and `doctor_application.provisioning_failed` log IDs/decisions/department references without raw email, phone, or license PII in metadata.
+- **Remaining Pre-Production Hardening:** Edge IP-based rate limiting and CAPTCHA (Turnstile/hCaptcha) on public doctor application submissions; Phase 11 signed-URL upload pipeline for optional proof files; formal hospital credential-verification SOP.
+
+---
+
+## Phase 8 — Notification & Webhook Security Controls
+
+- **Zero Gateway Trust on `--no-verify-jwt` Endpoints:** `dispatch-notifications` enforces constant-time SHA-256 verification of `X-Cron-Secret` (or verified active `admin` JWT); `resend-webhook` verifies raw-body Svix HMAC-SHA256 (`svix-id`, `svix-timestamp`, `svix-signature`, `±300s` replay window) before JSON parsing. Both fail closed (`503`/`401`) if secrets are missing or invalid.
+- **Server-Only Secrets:** `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, and `CRON_DISPATCH_SECRET` never enter `VITE_*` variables, frontend bundles, migrations, or logs. `RESEND_API_URL` override is restricted to loopback hosts for automated tests only.
+- **Hardened Notification RPCs:** `claim_pending_notifications`, `recheck_notification_before_send`, `mark_notification_sent`, `mark_notification_failed`, and `apply_notification_webhook_event` are `SECURITY DEFINER` with `SET search_path = ''`, granted to `service_role` only. `public.notification_webhook_events` enforces `FORCE RLS` (Admin read-only, `service_role` write).
+- **PHI Minimization & XSS Protection:** Every email template HTML-escapes interpolated values, omits diagnoses/prescriptions/reports/`reason_for_visit`, and keeps patient names and internal patient IDs out of subject lines.
+- **Remaining Pre-Production Requirement:** Production Resend sending domain (SPF/DKIM/DMARC), production Vault secret injection, and confirmation of hospital email sender/branding policy.
+
+---
+
+## Phase 10 — Admin & Help Desk Security Controls
+
+- **Strict Staff vs Admin Separation:** `get_admin_dashboard_stats`, `list_audit_logs_admin`, `get_hospital_settings_admin`, `update_hospital_settings_admin`, `list_notifications_for_admin`, `get_notification_summary_admin`, and `retry_notification_admin` enforce `COALESCE(private.is_admin(), false)` in PostgreSQL — Help Desk (`receptionist`) receives `42501`.
+- **Walk-In Patient Guardrails:** `register_walkin_patient` creates NO auth credentials or weaker login path, requires a valid mobile number, disables email notifications when email is `NULL`, enforces advisory-locked duplicate detection (normalized digits + case-insensitive name/DOB or email), and preserves DB-generated `MF-YYYY-000001` IDs.
+- **Audit Integrity & Lookup Logging:** `search_patients_for_staff` escapes `ILIKE` wildcards and writes `helpdesk.patient_lookup` metadata (`query_length`, `match_count` only — zero raw PII). `list_audit_logs_admin` is strictly read-only with no update/delete API.
+- **Validated Settings:** `update_hospital_settings_admin` validates all numeric/day/time constraints server-side and writes `hospital_settings.updated` to `public.audit_logs`.
+
+---
+
+## Phase 11 — Secure Document Management & Known Security Limitations
+
+- **Private Storage + Zero Direct `storage.objects` Policies:** Bucket `patient-documents` stays `public = false` with default-deny `storage.objects`. All uploads and downloads route through JWT-verified Edge Functions (`document-upload`, `get-document-download-url`).
+- **Magic-Byte & Size Validation:** Server validates binary headers (`%PDF-`, JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`), declared-vs-detected MIME match, SHA-256 checksum, and configurable 10 MB limit **before** writing to Storage. On finalization error, orphaned Storage blobs are deleted immediately.
+- **Role Boundaries:** Patients see/hide only their own verified documents (soft-hide preserves files). Doctors strictly enforce `hospital_settings.doctor_post_consult_access_days` (denied when `NULL`). Help Desk accesses patient-uploaded documents only (`C-02`, audited; reason prompt deferred). Admin receives metadata-only oversight and is denied raw downloads by default.
+- **Server-Generated Paths:** Storage paths are strictly generated in PostgreSQL (`patients/<patient_id>/<doc_id>/<uuid>.<ext>`); client-supplied paths are never accepted.
+- **IMPORTANT LIMITATION — Malware Scanning:** MIME and magic-byte validation confirm file header format only and **do NOT constitute malware, virus, or active-content scanning** (e.g., malicious PDF scripts). Evaluate dedicated asynchronous malware scanning prior to production go-live.
+- **IMPORTANT LIMITATION — Signed URLs Are Bearer Credentials:** Issued signed URLs use a minimal **60-second TTL** and are never logged or stored in PostgreSQL/audit logs, but any already-issued signed URL remains usable until expiry even if the user's account is revoked mid-window.

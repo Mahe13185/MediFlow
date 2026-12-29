@@ -78,9 +78,8 @@ test.describe.serial('MediFlow Phase 5 Milestone 1 — Patient Profile Managemen
     await expect(page.getByTestId('patient-id-value')).toHaveText(originalCode);
     await expect(page.getByText('Active Account')).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
-    await expect(
-      page.getByText('No appointment booking features are connected yet.'),
-    ).toBeVisible();
+    await expect(page.getByText(/Upcoming Appointments \(0\)/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Book an appointment' })).toBeVisible();
 
     // Navigate to Profile Management
     await page.getByRole('link', { name: 'Edit Profile' }).click();

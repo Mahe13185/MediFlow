@@ -85,3 +85,19 @@ flowchart LR
 - Separate Resend API key & test recipients in Staging so synthetic tests never email real patients.
 - Cron trigger uses a Vault-stored secret header (`X-Cron-Secret`) verified with SHA-256 + constant-time comparison (`timingSafeEqual`) in `dispatch-notifications`; fails closed if secret is missing. Only `dispatch-notifications` and `webhooks/resend` deploy with `--no-verify-jwt` (`webhooks/resend` verifies raw-body Svix HMAC headers `svix-id`, `svix-timestamp`, `svix-signature` with a 5-minute replay window before JSON parsing); all other Edge Functions enforce JWT verification.
 - **MVP Channel & Language:** **Email only**, **English only** (SMS/WhatsApp and additional languages deferred to future releases). All notifications carry status **`User-preferred proposal — pending hospital/client sign-off`**.
+
+---
+
+## 7. Phase 8 Implementation Status (Local Supabase)
+
+- **Implemented (`20261229000015_notification_infrastructure.sql` + Edge Functions):**
+  - Extended `public.notifications` statuses (`retry_scheduled`, `delayed`, `complained`, `permanently_failed`), lease expiry (`lease_expires_at`), and failure classification (`transient` / `permanent`).
+  - Added `public.notification_webhook_events` deduplication ledger (`FORCE RLS`, `service_role` write, active Admin read-only).
+  - Hardened `service_role`-only RPCs (`SET search_path = ''`): `claim_pending_notifications`, `recheck_notification_before_send`, `mark_notification_sent`, `mark_notification_failed`, `apply_notification_webhook_event`.
+  - Active-Admin-only RPCs: `get_notification_summary_admin`, `list_notifications_for_admin`, `retry_notification_admin` (audited in `public.audit_logs`).
+  - Enhanced `book_appointment` (adds `doctor_appointment_booked`), `cancel_appointment` / `reschedule_appointment` (suppresses both `pending` and `retry_scheduled` reminders), and `create_doctor_leave` (adds `admin_leave_resolution_task` when confirmed appointments are impacted).
+  - Shared branded HTML-escaped templates (`supabase/functions/_shared/email-templates.ts`) and constant-time Svix HMAC-SHA256 verifier (`supabase/functions/_shared/svix.ts`).
+  - Edge Functions `dispatch-notifications` and `resend-webhook` configured with `verify_jwt = false` in `supabase/config.toml` and strict secret/HMAC auth inside code.
+  - Idempotent `pg_cron` (`* * * * *`) + `pg_net` hook (`private.trigger_notification_dispatch`) that safely no-ops until Vault secrets `mediflow_dispatch_url` and `mediflow_cron_dispatch_secret` are provisioned.
+- **Verified locally (zero real emails sent):** SQL unit/auth tests (`phase8_notifications_test.sql`), independent-session concurrency tests (`phase8_dispatch_concurrency_test.sh`), live HTTP Edge Function tests with local loopback mock Resend server (`phase8_edge_http_test.sh`), and Vitest template/Svix tests (`src/features/notifications/notifications.test.ts`).
+- **Pre-production / deferred items:** Dedicated Resend sending domain (SPF/DKIM/DMARC), staging/production Vault secret provisioning (`RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `CRON_DISPATCH_SECRET`), and the Admin UI Notification Health screen (Phase 10).

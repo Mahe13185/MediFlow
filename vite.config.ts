@@ -16,5 +16,28 @@ export default defineConfig({
   },
   build: {
     sourcemap: 'hidden',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('/react-router')) {
+            return 'vendor-router';
+          }
+          if (id.includes('/@supabase/')) {
+            return 'vendor-supabase';
+          }
+          if (id.includes('/zod/')) {
+            return 'vendor-zod';
+          }
+          if (id.includes('/@radix-ui/')) {
+            return 'vendor-radix';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

@@ -206,10 +206,13 @@ test.describe.serial('MediFlow Phase 4 E2E Authentication & Security', () => {
        VALUES ('${docPendEmail}', 'Pending Doc', '9000011111', '${deptId}', 'General Medicine', 'MBBS', 'PEND-${ts}', 'pending');`,
     );
 
+    const admUid = await createLocalUser({ email: admEmail, password: PW, fullName: 'Admin User' });
+    runSql(`UPDATE public.profiles SET role = 'admin' WHERE id = '${admUid}';`);
+
     await createLocalUser({ email: docRejEmail, password: PW, fullName: 'Rejected Doc' });
     runSql(
-      `INSERT INTO public.doctor_applications (applicant_email, full_name, phone, department_id, specialty, qualifications, license_number, status)
-       VALUES ('${docRejEmail}', 'Rejected Doc', '9000011112', '${deptId}', 'General Medicine', 'MBBS', 'REJ-${ts}', 'rejected');`,
+      `INSERT INTO public.doctor_applications (applicant_email, full_name, phone, department_id, specialty, qualifications, license_number, status, reviewed_by, reviewed_at, rejection_reason)
+       VALUES ('${docRejEmail}', 'Rejected Doc', '9000011112', '${deptId}', 'General Medicine', 'MBBS', 'REJ-${ts}', 'rejected', '${admUid}', now(), 'Synthetic test rejection reason.');`,
     );
 
     const docDeactUid = await createLocalUser({
@@ -229,9 +232,6 @@ test.describe.serial('MediFlow Phase 4 E2E Authentication & Security', () => {
       fullName: 'Help Desk User',
     });
     runSql(`UPDATE public.profiles SET role = 'receptionist' WHERE id = '${hdUid}';`);
-
-    const admUid = await createLocalUser({ email: admEmail, password: PW, fullName: 'Admin User' });
-    runSql(`UPDATE public.profiles SET role = 'admin' WHERE id = '${admUid}';`);
 
     const loginInFreshContext = async (email: string) => {
       const ctx = await browser.newContext();

@@ -8,7 +8,7 @@ interface PhaseNoticeProps {
 }
 
 export function PhaseNotice({
-  title = 'Phase 2 foundation preview',
+  title = 'Environment notice',
   message,
   className,
 }: PhaseNoticeProps) {

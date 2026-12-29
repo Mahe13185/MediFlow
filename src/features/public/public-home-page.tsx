@@ -69,7 +69,7 @@ export function PublicHomePage() {
       <section className="border-b border-border/70 bg-gradient-to-b from-secondary/65 via-card to-background">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <div className="max-w-3xl space-y-6">
-            <Badge variant="accent">Dedicated Hospital Platform • Phase 2 Foundation</Badge>
+            <Badge variant="accent">Dedicated Hospital Management Platform</Badge>
             <h1 className="text-4xl font-bold leading-[1.1] tracking-tight text-primary sm:text-5xl">
               Healthcare, connected.
             </h1>
@@ -96,7 +96,8 @@ export function PublicHomePage() {
 
           <PhaseNotice
             className="mt-10 max-w-3xl"
-            message="This build contains only the Phase 2 frontend architecture, design tokens, and routing shells. Authentication, database migrations, booking, email delivery, and document uploads are intentionally not yet implemented."
+            title="Development environment notice"
+            message="This application is running in a local development environment with synthetic data only. It has not been deployed to production or approved for live patient records."
           />
         </div>
       </section>

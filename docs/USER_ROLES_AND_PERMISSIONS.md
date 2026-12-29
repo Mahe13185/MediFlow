@@ -120,3 +120,18 @@ Every table in `public` has `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;` and
 - **Doctors** can only see records and documents for patients who have (or had) an appointment with **that doctor** — not arbitrary hospital patients.
 - **Receptionist / Help Desk *(Updated per Decision 12 / `C-02` proposal)*:** Help Desk staff may view and download patient-uploaded medical documents under **authenticated role-based authorization**. Security controls remain **mandatory and unweakened** in MVP: private bucket (`public = false`), default-deny `storage.objects`, short-lived signed URLs (60–120 s), and append-only audit logging capturing **`staff_id` (`actor_id`), `patient_id`, `document_id`, `action`, and `timestamp`**. **Mandatory access-reason prompts are deferred to a future release.** Legal/compliance sign-off remains pending.
 - **Deactivated accounts** (`profiles.is_active = false`) immediately lose access in RLS helper checks on their very next request, even before an existing JWT expires.
+
+
+---
+
+## Phase 6 Milestone 1 — Doctor Onboarding Permissions
+
+| Operation | `anon` | `patient` | `doctor` | `receptionist` (Help Desk) | `admin` (active) | `service_role` (Edge Function) |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Submit doctor application (`submit_doctor_application`) | Allowed (rate-limited) | Allowed (rate-limited) | Allowed (rate-limited) | Allowed (rate-limited) | Allowed | — |
+| Read active departments (`public_departments_view`) | Allowed | Allowed | Allowed | Allowed | Allowed | Allowed |
+| Read/list `doctor_applications` (`list_doctor_applications`) | Denied | Denied | Denied | Denied | Allowed | Allowed |
+| Approve / reject application (`review_doctor_application`) | Denied | Denied | Denied | Denied | Allowed (no self-review) | — |
+| Provision doctor account (`begin`/`complete`/`fail_doctor_provisioning`) | Denied | Denied | Denied | Denied | Trigger via Edge Fn | Allowed |
+
+*Help Desk is explicitly NOT granted permission to approve or reject doctor applications.*

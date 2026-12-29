@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowRight,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
   MapPin,
   PencilLine,
   Phone,
+  RefreshCw,
   ShieldCheck,
   UserCircle,
   Users,
@@ -22,6 +24,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  appointmentBadgeVariant,
+  formatAppointmentStatusLabel,
+  formatSlotDateTime,
+  listMyAppointments,
+  listMyResolutionProposals,
+  type PatientAppointmentRow,
+  type ResolutionProposalRow,
+} from '@/features/appointments/appointments-api';
 import {
   fetchMyIdentityChangeRequests,
   fetchMyPatientProfile,
@@ -62,41 +73,44 @@ function ProfileField({
 export function PatientOverviewPage() {
   const [profile, setProfile] = useState<PatientProfile | null>(null);
   const [requests, setRequests] = useState<IdentityChangeRequest[]>([]);
+  const [appointments, setAppointments] = useState<PatientAppointmentRow[]>([]);
+  const [proposals, setProposals] = useState<ResolutionProposalRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+  const loadDashboard = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    const [profileRes, reqRes, apptRes, propRes] = await Promise.all([
+      fetchMyPatientProfile(),
+      fetchMyIdentityChangeRequests(),
+      listMyAppointments(),
+      listMyResolutionProposals(),
+    ]);
 
-    const load = async () => {
-      setIsLoading(true);
-      setError(null);
-      const [profileRes, reqRes] = await Promise.all([
-        fetchMyPatientProfile(),
-        fetchMyIdentityChangeRequests(),
-      ]);
+    if (!profileRes.ok) {
+      setError(profileRes.error ?? 'Unable to load your patient profile.');
+    } else {
+      setProfile(profileRes.data ?? null);
+    }
 
-      if (!active) return;
+    if (reqRes.ok && reqRes.data) {
+      setRequests(reqRes.data);
+    }
+    if (apptRes.ok && apptRes.data) {
+      setAppointments(apptRes.data);
+    }
+    if (propRes.ok && propRes.data) {
+      setProposals(propRes.data);
+    }
 
-      if (!profileRes.ok) {
-        setError(profileRes.error ?? 'Unable to load your patient profile.');
-      } else {
-        setProfile(profileRes.data ?? null);
-      }
-
-      if (reqRes.ok && reqRes.data) {
-        setRequests(reqRes.data);
-      }
-
-      setIsLoading(false);
-    };
-
-    void load();
-    return () => {
-      active = false;
-    };
+    setIsLoading(false);
   }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
 
   const handleCopyPatientId = async () => {
     if (!profile?.patient_code) return;
@@ -135,12 +149,27 @@ export function PatientOverviewPage() {
           description="View your verified identity details and manage your MediFlow profile."
         />
         <Card className="border-[#f3c6c2] bg-[#fef1f0]/60">
-          <CardContent className="flex items-start gap-3 p-5 text-sm text-[#9b1c1c]" role="alert">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <div className="space-y-1">
-              <p className="font-semibold">Unable to load your profile</p>
-              <p>{error}</p>
+          <CardContent
+            className="flex flex-col justify-between gap-3 p-5 text-sm text-[#9b1c1c] sm:flex-row sm:items-center"
+            role="alert"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-semibold">Unable to load your profile</p>
+                <p>{error}</p>
+              </div>
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0 bg-white"
+              onClick={() => void loadDashboard()}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Retry
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -172,6 +201,17 @@ export function PatientOverviewPage() {
           .join(' — ')
       : null;
   const pendingRequestsCount = requests.filter((r) => r.status === 'pending').length;
+  const pendingProposalsCount = proposals.filter(
+    (p) => p.status === 'proposal_pending_patient',
+  ).length;
+  const nowMs = Date.now();
+  const upcomingAppointments = appointments
+    .filter(
+      (a) =>
+        ['confirmed', 'checked_in', 'in_consultation'].includes(a.status) &&
+        new Date(a.slot_end).getTime() >= nowMs,
+    )
+    .sort((a, b) => new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime());
 
   return (
     <div className="space-y-8">
@@ -200,6 +240,22 @@ export function PatientOverviewPage() {
           </Button>
         }
       />
+
+      {pendingProposalsCount > 0 ? (
+        <div
+          className="flex flex-col justify-between gap-3 rounded-xl border border-[#f7d9b5] bg-[#fef4e6] px-5 py-4 text-sm text-[#8a3a06] sm:flex-row sm:items-center"
+          role="status"
+        >
+          <p>
+            You have <span className="font-semibold">{pendingProposalsCount}</span> alternative
+            appointment {pendingProposalsCount === 1 ? 'proposal' : 'proposals'} awaiting your
+            explicit approval.
+          </p>
+          <Button asChild variant="outline" size="sm" className="shrink-0 bg-white">
+            <Link to="/patient/appointments">Review proposal</Link>
+          </Button>
+        </div>
+      ) : null}
 
       {pendingRequestsCount > 0 ? (
         <div
@@ -314,40 +370,89 @@ export function PatientOverviewPage() {
         </CardContent>
       </Card>
 
-      {/* Honest empty states — zero fabricated statistics or sample medical records */}
+      {/* Live appointments summary & honest Phase 11 documents notice */}
       <div className="grid gap-6 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-primary">
-              <CalendarClock className="h-5 w-5" aria-hidden="true" />
-              <CardTitle className="text-base">Appointments</CardTitle>
+        <Card className="border-[#c5e6dc]">
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-primary">
+                <CalendarClock className="h-5 w-5" aria-hidden="true" />
+                <CardTitle className="text-base">
+                  Upcoming Appointments ({upcomingAppointments.length})
+                </CardTitle>
+              </div>
+              <CardDescription>
+                All times shown in IST (Asia/Kolkata). Confirmations and reminders are sent to your
+                verified email.
+              </CardDescription>
             </div>
-            <CardDescription>
-              Online booking, rescheduling, and reminders will appear here in a later phase.
-            </CardDescription>
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to="/patient/appointments">
+                Manage
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
           </CardHeader>
           <CardContent>
-            <div className="rounded-lg border border-dashed border-border bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
-              No appointment booking features are connected yet. For immediate scheduling, contact
-              hospital reception.
-            </div>
+            {upcomingAppointments.length === 0 ? (
+              <div className="space-y-3 rounded-lg border border-dashed border-border bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
+                <p>You have no upcoming appointments scheduled right now.</p>
+                <Button asChild size="sm">
+                  <Link to="/patient/appointments">Book an appointment</Link>
+                </Button>
+              </div>
+            ) : (
+              <ul className="divide-y divide-border">
+                {upcomingAppointments.slice(0, 3).map((a) => (
+                  <li key={a.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={appointmentBadgeVariant(a.status)}>
+                        {formatAppointmentStatusLabel(a.status)}
+                      </Badge>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {a.appointment_code}
+                      </span>
+                      {a.requires_reassignment ? (
+                        <Badge variant="warning">Needs reassignment</Badge>
+                      ) : null}
+                    </div>
+                    <p className="text-sm font-semibold text-primary">
+                      {a.doctor_name} · {a.department_name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatSlotDateTime(a.slot_start)} ({a.duration_minutes}m)
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-primary">
-              <FileText className="h-5 w-5" aria-hidden="true" />
-              <CardTitle className="text-base">Medical Documents</CardTitle>
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-primary">
+                <FileText className="h-5 w-5" aria-hidden="true" />
+                <CardTitle className="text-base">Medical Documents</CardTitle>
+              </div>
+              <CardDescription>
+                Upload PDF, JPG, JPEG, or PNG records (max 10 MB) to private encrypted storage.
+              </CardDescription>
             </div>
-            <CardDescription>
-              Private document uploads and permission-controlled downloads arrive in a later phase.
-            </CardDescription>
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to="/patient/documents">
+                Manage
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
           </CardHeader>
           <CardContent>
-            <div className="rounded-lg border border-dashed border-border bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
-              No document upload features are connected yet. Existing patient associations are
-              securely preserved.
+            <div className="space-y-3 rounded-lg border border-dashed border-border bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
+              <p>Access your documents safely through short-lived 60-second signed links.</p>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/patient/documents">Open my documents</Link>
+              </Button>
             </div>
           </CardContent>
         </Card>

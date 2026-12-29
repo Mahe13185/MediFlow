@@ -478,3 +478,20 @@ To prevent deadlocks across concurrent booking, rescheduling, cancellation, and 
 | **Add Leave / Holiday** | If doctor-specific, lock `doctors` row; if hospital-wide (`doctor_id IS NULL`), lock overlapping `doctors` rows in `id ASC` order → insert `doctor_unavailability` → flag overlapping future `confirmed` appointments with `requires_reassignment = true` + append `reassignment_flagged` event → insert `audit_logs`. |
 | **Approve Doctor Application** | Lock `doctor_applications` row → verify `status IN ('pending','under_review')` → link newly created Auth user/profile → insert `doctors` row → mark application `approved` with `created_doctor_id` → queue welcome/onboarding email → insert `audit_logs`. |
 | **Update Doctor Schedule (`C-05`)** | Lock `doctors` row (`FOR UPDATE`, global lock order) → validate new schedule window(s) fall within `hospital_settings` operating hours → check for any future `confirmed` (or active) appointments falling outside the proposed schedule or inside new breaks → **if any conflict exists, REJECT / BLOCK the change** returning conflicting appointment count (never silently invalidate `confirmed` bookings) → otherwise update `doctor_schedules` + append `audit_logs`. |
+
+
+---
+
+## Phase 6 Milestone 1 — Schema Additions (`20261229000009_doctor_onboarding_and_provisioning.sql`)
+
+- **`public.doctor_applications` extensions:**
+  - `provisioning_status` (`not_started`, `in_progress`, `provisioned`, `failed`)
+  - `provisioning_error`, `provisioning_attempts`, `last_provisioning_attempt_at`, `provisioned_at`
+  - CHECK constraints: `doctor_app_provisioned_requires_doctor`, `doctor_app_review_metadata`, `doctor_app_reject_reason`
+  - Partial unique index `doctor_applications_pending_license_uidx` on `(upper(btrim(license_number))) WHERE status IN ('pending', 'under_review')` (complements existing `doctor_applications_pending_email_uidx`).
+- **`private.doctor_application_rate_limits`:** Private (unexposed via PostgREST) hashed-email rate-limit table (`email_hash`, `created_at`) enforcing 3 submissions / email / 24h and 20 submissions globally / hour in MVP (pending edge IP/CAPTCHA hardening).
+- **Onboarding & Provisioning RPCs:**
+  - `public.submit_doctor_application(...)` (`anon`, `authenticated`)
+  - `public.list_doctor_applications(p_status)` (active `admin` only)
+  - `public.review_doctor_application(p_application_id, p_decision, p_review_notes)` (active `admin` only; `FOR UPDATE` lock; blocks self-review & re-review)
+  - `public.begin_doctor_provisioning(...)`, `public.complete_doctor_provisioning(...)`, `public.fail_doctor_provisioning(...)`, `public.find_auth_user_id_by_email(...)` (**`service_role` ONLY**).
