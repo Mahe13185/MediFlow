@@ -1,0 +1,123 @@
+# MediFlow — API & RPC Specification
+
+MediFlow does **not** run a redundant custom Express/REST middle tier. Its backend API surface consists of:
+
+1. **Supabase PostgREST** — Read-heavy, RLS-protected queries on safe views and tables.
+2. **PostgreSQL RPC Functions** — Atomic transactional business workflows (especially appointments & doctor lifecycle).
+3. **Supabase Edge Functions** — External I/O, secrets, privileged Auth actions, Storage signed URLs, and email processing.
+
+---
+
+## 1. Standard Error Contract
+
+All RPCs and Edge Functions return structured, predictable errors without leaking stack traces or internal SQL details:
+
+```json
+{
+  "error": {
+    "code": "SLOT_UNAVAILABLE",
+    "message": "The selected time slot is no longer available.",
+    "details": {
+      "suggested_slots": [
+        { "slot_start": "2026-12-30T05:00:00Z", "slot_end": "2026-12-30T05:20:00Z" },
+        { "slot_start": "2026-12-30T05:40:00Z", "slot_end": "2026-12-30T06:00:00Z" }
+      ]
+    }
+  }
+}
+```
+
+### Canonical Error Codes
+
+| Code | HTTP / Meaning |
+| --- | --- |
+| `UNAUTHENTICATED` | `401` — Missing or invalid JWT |
+| `EMAIL_NOT_VERIFIED` | `403` — Patient email verification required |
+| `FORBIDDEN` | `403` — Role or ownership check failed |
+| `NOT_FOUND` | `404` — Entity does not exist or caller lacks visibility |
+| `VALIDATION_ERROR` | `400` — Schema/business rule validation failed |
+| `DOCTOR_UNAVAILABLE` | `409` — Doctor deactivated or not accepting bookings |
+| `SLOT_UNAVAILABLE` | `409` — Slot booked concurrently, outside schedule, or blocked by leave/holiday |
+| `CUTOFF_PASSED` | `409` — Cancellation/reschedule window expired |
+| `INVALID_STATE_TRANSITION` | `409` — Action invalid for current status |
+| `DUPLICATE_APPLICATION` | `409` — Pending onboarding application already exists for email |
+| `FILE_INVALID` | `400` — Unsupported MIME, magic-byte mismatch, or exceeds 10 MB |
+| `RATE_LIMITED` | `429` — Too many requests |
+| `INTERNAL_ERROR` | `500` — Unexpected server error (correlation ID logged) |
+
+---
+
+## 2. PostgreSQL RPC Functions (Atomic Workflows)
+
+### 2.1 Availability & Scheduling
+
+| Function | Allowed Roles | Purpose |
+| --- | --- | --- |
+| `get_available_slots(p_doctor_id uuid, p_from_date date, p_to_date date)` | `anon`, `patient`, `doctor`, `receptionist`, `admin` | Expands `doctor_schedules` in hospital timezone, subtracts `doctor_unavailability`, hospital holidays, past/lead-time slots, and active `appointments` (plus buffer). Returns `{ slot_start, slot_end }[]`. **No patient PII returned.** |
+| `get_alternative_slots(p_doctor_id uuid, p_target_start timestamptz, p_limit int default 5, p_include_same_dept boolean default true)` | `patient`, `receptionist`, `admin` | Returns nearest available slots with the same doctor, and optionally active doctors in the same department. |
+
+### 2.2 Appointment Lifecycle
+
+| Function | Allowed Roles | Purpose |
+| --- | --- | --- |
+| `book_appointment(p_doctor_id uuid, p_slot_start timestamptz, p_patient_id uuid default null, p_reason_for_visit text default null, p_idempotency_key text default null)` | `patient` (own, verified), `receptionist`, `admin` | Atomically reserves slot, sets status `confirmed`, writes `appointment_events`, queues confirmation + conditional 24h reminder in `notifications`, logs audit event. Returns appointment record + confirmation code. |
+| `reschedule_appointment(p_appointment_id uuid, p_new_slot_start timestamptz, p_new_doctor_id uuid default null, p_reason text default null, p_idempotency_key text default null)` | `patient` (own, within cutoff), `receptionist`, `admin` | Atomically marks old row `rescheduled`, creates new `confirmed` row linked via `rescheduled_from_id`, cancels old pending reminder, logs events on both rows, queues rescheduled email + new 24h reminder. |
+| `cancel_appointment(p_appointment_id uuid, p_reason text default null)` | `patient` (own, within cutoff), `receptionist`, `admin` | Atomically marks appointment `cancelled`, cancels pending reminder notifications, records `appointment_events` & `audit_logs`, queues cancellation email. |
+| `transition_appointment_status(p_appointment_id uuid, p_new_status text, p_reason text default null)` | `doctor` (own), `receptionist` (check-in), `admin` | Controlled operational status transition (`confirmed` → `checked_in` → `in_consultation` → `completed` / `no_show`). *(Enabled per client Q10.)* |
+
+### 2.3 Doctor & Patient Workflows
+
+| Function | Allowed Roles | Purpose |
+| --- | --- | --- |
+| `complete_patient_profile(p_payload jsonb)` | `patient` (own) | Updates allowed intake/profile fields, records DPDP `consent_version`/`consented_at`, ensures `patient_code` exists. |
+| `deactivate_doctor(p_doctor_id uuid, p_reason text)` | `admin` | Sets doctor `deactivated` (`accepts_bookings = false`), flags future `confirmed` appointments with `requires_reassignment = true`, appends events & audit log. Returns count of impacted appointments. |
+| `search_patients(p_query text, p_limit int default 20)` | `receptionist`, `admin` | Minimum-necessary patient lookup by `patient_code`, name, email, or phone. |
+
+---
+
+## 3. Supabase Edge Functions
+
+All endpoints validate requests with Zod and verify JWTs (except intentionally public rate-limited routes or webhook-signature-verified routes).
+
+### 3.1 Doctor Onboarding & Staff Provisioning
+
+| Function Path | Auth / Role | Purpose |
+| --- | --- | --- |
+| `POST /submit-doctor-application` | Public (rate-limited) | Validates onboarding fields, prevents duplicate pending email, inserts `doctor_applications`, queues admin alert + applicant receipt email, writes audit log. |
+| `POST /approve-doctor-application` | `admin` | Creates/invites Auth user (server Admin API), creates `profiles` (`doctor`), creates `doctors` row, updates application to `approved`, queues onboarding email, writes audit log. |
+| `POST /reject-doctor-application` | `admin` | Marks application `rejected` with reason, queues polite notification email, writes audit log. |
+| `POST /create-doctor` | `admin` | Directly provisions an Auth user/invite, `profiles`, and `doctors` row in one workflow; writes audit log. |
+| `POST /invite-staff` | `admin` | Creates/invites `receptionist` or `admin` account with assigned role; writes audit log. |
+| `POST /set-user-active` | `admin` | Syncs `profiles.is_active` and Supabase Auth ban/unban status; writes audit log. |
+
+### 3.2 Document Management
+
+| Function Path | Auth / Role | Purpose |
+| --- | --- | --- |
+| `POST /request-document-upload` | `patient` (own, verified), `doctor` (assigned), `admin` *(+ `receptionist` per Q12)* | Validates MIME allowlist, size ≤ 10 MB, and authorization; creates `documents` row (`pending`); returns short-lived signed upload URL + `document_id`. |
+| `POST /finalize-document-upload` | Uploader or `admin` | Verifies object exists in Storage, checks real byte size + file magic bytes, computes SHA-256, marks `verified`, logs audit event. |
+| `POST /get-document-download-url` | Authorized viewer | Verifies RBAC + doctor-patient relationship + `verified` status; logs `document.signed_url_issued`; returns 60–300 s signed URL. |
+
+### 3.3 Help Desk & Notifications
+
+| Function Path | Auth / Role | Purpose |
+| --- | --- | --- |
+| `POST /send-helpdesk-email` | `receptionist`, `admin` | Sanitizes & sends templated email linked to a `support_tickets` record, enqueues into `notifications`, stores `support_ticket_messages` row, logs audit event. |
+| `POST /dispatch-notifications` | Cron Vault secret only (`internal`) | Claims due `notifications` rows with `FOR UPDATE SKIP LOCKED`, checks live appointment cancellation suppression, calls Resend API with idempotency key, updates status or schedules exponential retry. |
+| `POST /webhooks/resend` | Resend webhook HMAC signature | Verifies webhook signature, updates `notifications.status` (`delivered`, `bounced`, `failed`) idempotently. |
+
+---
+
+## 4. Safe Read Views (PostgREST)
+
+- `public_departments_view` — active departments (`id`, `name`, `slug`, `description`).
+- `public_doctors_view` — active doctors accepting bookings (excludes private email, phone, and internal deactivation metadata).
+- `helpdesk_patient_summary_view` — minimum-necessary patient identity & contact fields for lookup (excludes sensitive document links/contents).
+
+---
+
+## 5. Idempotency & Pagination Rules
+
+- **Mutation Idempotency:** `book_appointment` and `reschedule_appointment` accept an optional `p_idempotency_key` (UUID generated per booking attempt by the client) so double-clicks or flaky network retries return the original committed appointment instead of failing or duplicating.
+- **Pagination:** List queries use deterministic cursor or keyset pagination (`limit` max 100) sorted by indexed columns (`slot_start`, `created_at`).
+- **Rate Limits:** Public submission (`submit-doctor-application`) and Help Desk email endpoints enforce per-IP / per-user quotas to prevent abuse.
