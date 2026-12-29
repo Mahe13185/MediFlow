@@ -70,7 +70,7 @@ src/
 │   ├── patients/        # Profile, identity form, history
 │   ├── appointments/    # Slot picker, booking, reschedule, cancel, alternatives
 │   ├── documents/       # Uploader, document list, signed URL viewer
-│   ├── helpdesk/        # Patient lookup, assisted flows, support tickets
+│   ├── helpdesk/        # Patient lookup, assisted flows (support tickets deferred — Decision 13)
 │   └── admin/           # Approvals, deactivation, audit log viewer, staff mgmt
 ├── lib/                 # Supabase client, date/timezone helpers, formatting, errors
 ├── types/               # Generated Supabase DB types + domain types
@@ -82,7 +82,7 @@ src/
 PostgreSQL is the **system of record and concurrency authority**:
 
 - Normalized relational schema with foreign keys, `CHECK` constraints, unique indexes, and a `btree_gist` **exclusion constraint** to make overlapping confirmed bookings mathematically impossible.
-- **Transactional RPC functions** (PL/pgSQL) execute multi-table operations atomically (booking, rescheduling, cancellation, doctor deactivation impact flagging, MRN/UHID assignment).
+- **Transactional RPC functions** (PL/pgSQL) execute multi-table operations atomically (booking, rescheduling, cancellation, doctor deactivation impact flagging, yearly `MF-YYYY-000001` patient ID generation).
 - **Row Level Security (RLS)** enabled on every table in `public`. Policies derive caller identity from `auth.uid()` and role from a trusted server-side helper function (`private.current_user_role()`).
 - **Outbox pattern:** Booking/cancellation/reschedule RPCs insert pending rows into `notifications` inside the **same database transaction** as the appointment change. External email calls never occur inside DB transactions.
 - **Immutable audit trail:** `audit_logs` and `appointment_events` are append-only (no `UPDATE`/`DELETE` policies for application roles).
@@ -96,7 +96,7 @@ Used strictly where **external I/O, secrets, privileged admin auth actions, or m
 - Privileged Supabase Auth operations (admin directly creating a doctor account, inviting Help Desk staff, disabling a user's Auth account on deactivation).
 - **Notification dispatcher worker** calling Resend API, enforcing idempotency keys, handling exponential backoff retries, and processing Resend delivery webhooks.
 - Rate-limited public submission endpoints (e.g., doctor onboarding application submission with server validation & abuse controls).
-- Manual Help Desk email composition with template/sanitization controls and ticket linkage.
+- Manual Help Desk email composition with template/sanitization controls (linked to patient/appointment in MVP; support-ticket linkage deferred per Decision 13).
 
 ### 3.4 Storage Layer (Supabase Storage)
 

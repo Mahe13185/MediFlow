@@ -1,21 +1,21 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { Button } from '@/components/ui/button';
+import { getPortalPathForRole } from '@/features/auth/auth-types';
+import { useAuth } from '@/features/auth/use-auth';
 import { cn } from '@/lib/utils';
 
 const PUBLIC_NAV = [
   { label: 'Overview', to: '/' },
-  { label: 'Patient', to: '/patient' },
-  { label: 'Doctor', to: '/doctor' },
-  { label: 'Help Desk', to: '/helpdesk' },
-  { label: 'Admin', to: '/admin' },
   { label: 'Design System', to: '/design-system' },
 ];
 
 export function PublicLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user, account, signOut } = useAuth();
+  const portalPath = account ? getPortalPathForRole(account.role) : '/auth/login';
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -53,9 +53,26 @@ export function PublicLayout() {
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
-            <Button asChild variant="outline" size="sm">
-              <Link to="/auth">Sign in (Phase 4)</Link>
-            </Button>
+            {user && account ? (
+              <>
+                <Button asChild variant="secondary" size="sm">
+                  <Link to={portalPath}>Open portal</Link>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Sign out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/auth/register">Register</Link>
+                </Button>
+                <Button asChild size="sm">
+                  <Link to="/auth/login">Sign in</Link>
+                </Button>
+              </>
+            )}
           </div>
 
           <Button
@@ -95,12 +112,41 @@ export function PublicLayout() {
                   {item.label}
                 </NavLink>
               ))}
-              <div className="mt-2 border-t border-border pt-3">
-                <Button asChild variant="outline" className="w-full" size="sm">
-                  <Link to="/auth" onClick={() => setMobileOpen(false)}>
-                    Sign in (Phase 4)
-                  </Link>
-                </Button>
+              <div className="mt-2 flex flex-col gap-2 border-t border-border pt-3">
+                {user && account ? (
+                  <>
+                    <Button asChild variant="secondary" className="w-full" size="sm">
+                      <Link to={portalPath} onClick={() => setMobileOpen(false)}>
+                        Open portal
+                      </Link>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      size="sm"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        void signOut();
+                      }}
+                    >
+                      Sign out
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button asChild variant="outline" className="w-full" size="sm">
+                      <Link to="/auth/register" onClick={() => setMobileOpen(false)}>
+                        Create patient account
+                      </Link>
+                    </Button>
+                    <Button asChild className="w-full" size="sm">
+                      <Link to="/auth/login" onClick={() => setMobileOpen(false)}>
+                        Sign in
+                      </Link>
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           </nav>

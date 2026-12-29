@@ -35,25 +35,27 @@ Legend: **Yes** = Allowed | **Own** = Scoped to own record/assigned patients | *
 | Review / approve / reject doctor applications | No | No | No | No | Yes |
 | Add / edit / deactivate doctors | No | No | No | No | Yes |
 | Edit own doctor bio / profile subset | No | No | Own | No | Yes |
-| Manage doctor weekly schedules | No | No | Own *(Cond: approval?)* | No | Yes |
-| Manage doctor leave / unavailability | No | No | Own *(Cond: approval?)* | No | Yes |
+| Manage doctor weekly schedules (within hospital hours) | No | No | Own *(Decision 11 / `C-05` — validated vs. hospital hours; **conflicting changes BLOCKED**)* | No | Yes |
+| Manage doctor leave / unavailability / breaks | No | No | Own *(Decision 11 / `C-05` — validated vs. confirmed appts)* | No | Yes |
 | Manage hospital-wide holidays | No | No | No | No | Yes |
-| Register patient account (self) | Yes | — | — | — | — |
+| Register patient account (self, email required) | Yes | — | — | — | — |
+| Register walk-in patient without email (mobile required) | No | No | No | Yes *(Decision 4)* | Yes |
+| Manage family / dependent records | No | Permitted (`patient_account_access`, Decision 3) | No | Yes | Yes |
 | Search / look up patients | No | No | Assigned only | Yes *(min necessary)* | Yes |
-| View patient profile | No | Own | Own-appt patients | Yes *(contact/ID)* | Yes |
-| Edit patient profile | No | Own *(safe fields)* | No | Cond *(contact corrections)* | Yes |
-| Book appointment (self) | No | Own *(verified email)* | No | — | — |
+| View patient profile | No | Own + permitted dependents | Own-appt patients | Yes *(contact/ID)* | Yes |
+| Edit patient profile | No | Own + permitted dependents *(safe fields)* | No | Cond *(contact corrections)* | Yes |
+| Book appointment (self / permitted dependent) | No | Own / permitted (`can_book`, verified email) | No | — | — |
 | Book appointment (on behalf of patient) | No | No | No | Yes | Yes |
-| View appointments | No | Own | Own | Yes | Yes |
-| Reschedule appointment | No | Own *(cutoff policy)* | No | Yes | Yes |
-| Cancel appointment | No | Own *(cutoff policy)* | No *(request via staff)* | Yes | Yes |
-| Mark `checked_in` / `in_consultation` / `completed` / `no_show` | No | No | Own (`confirmed→completed`, `checked_in→in_consultation/completed`, `confirmed→no_show` — Q10) | `confirmed→checked_in`, `confirmed/checked_in→no_show` — Q10 | Yes (Q10) |
-| View appointment history / events | No | Own | Own | Yes | Yes |
-| Upload patient document | No | Cond *(Q18)* | Cond *(own-appt — Q18)* | Cond *(Q12/Q18)* | Yes |
-| View / download patient document | No | Own | Own-appt patients | Cond *(Meta default — Q12)* | Yes *(audit logged)* |
+| View appointments | No | Own + permitted dependents | Own | Yes | Yes |
+| Reschedule appointment | No | Own / permitted *(≥ 6h cutoff, max 2 patient reschedules — Decision 8)* | No | Yes *(incl. < 6h)* | Yes *(incl. < 6h)* |
+| Cancel appointment | No | Own / permitted *(≥ 6h cutoff — Decision 8)* | No *(request via staff)* | Yes *(incl. < 6h)* | Yes *(incl. < 6h)* |
+| Mark `checked_in` / `in_consultation` / `completed` / `no_show` | No | No | Own (`confirmed→completed`, `checked_in→in_consultation/completed`, `confirmed→no_show` — Decision 10) | `confirmed→checked_in`, `confirmed/checked_in→no_show` — Decision 10 | Yes (Decision 10) |
+| View appointment history / events | No | Own + permitted dependents | Own | Yes | Yes |
+| Upload patient document | No | Cond *(Q18)* | Cond *(own-appt — Q18)* | Cond *(Q18)* | Yes |
+| View / download patient document | No | Own + permitted (`can_view_records`, Decision 3) | Own-appt patients | **Yes** *(Decision 12 proposal — private storage, audited, legitimate support need only; legal review `C-02`)* | Yes *(audit logged)* |
 | Archive patient document | No | No | No | No | Yes |
-| View / manage support tickets | No | Cond *(own — Q13)* | No | Yes | Yes |
-| Send outbound Help Desk email to patient | No | No | No | Yes *(logged)* | Yes *(logged)* |
+| View / manage support tickets | — | — | — | **Deferred** *(Decision 13)* | **Deferred** *(Decision 13)* |
+| Send outbound Help Desk email to patient | No | No | No | Yes *(logged; patient must have email)* | Yes *(logged)* |
 | View failed notification statuses | No | No | No | Own tickets / lookup | Yes |
 | Manage Help Desk staff accounts | No | No | No | No | Yes |
 | View `audit_logs` | No | No | No | No | Yes *(read-only)* |
@@ -68,7 +70,7 @@ Every table in `public` has `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;` and
 ### Helper Functions (`private` schema — not exposed via PostgREST)
 
 - `private.current_user_role()` → returns `profiles.role` for `auth.uid()` if `is_active = true`, else `NULL`.
-- `private.current_patient_id()` → returns `patients.id` where `profile_id = auth.uid()`.
+- `private.can_access_patient(target_patient_id uuid, required_scope text)` → checks `patient_account_access` where `profile_id = auth.uid()` AND `status = 'active'` AND requested permission (`can_book` / `can_view_records` / `can_manage_documents`). Enforces strict per-dependent isolation (Decision 3 / `C-03`): **minors** managed by authorized parent/guardian; **adult dependents do NOT automatically grant full access** and require explicit, revocable, auditable authorization (`granted_by`, `revoked_by`, `revoked_at`). *Exact legal age-transition and DPDP consent rules remain pending hospital/legal review.*
 - `private.current_doctor_id()` → returns `doctors.id` where `profile_id = auth.uid()`.
 - `private.is_staff()` → returns `true` for `'admin'` or `'receptionist'`.
 - `private.doctor_has_patient_relationship(target_patient_id uuid)` → returns `true` if the current doctor has at least one active or completed appointment (`status IN ('confirmed','checked_in','in_consultation','completed')`) with `target_patient_id` *(strictly scopes doctor PHI access to their own patients; excludes `cancelled` and `rescheduled`-away rows. **Unresolved hospital policy:** exact post-visit retention/lookback duration for completed visits—e.g., indefinite vs. 90 days vs. 1 year—and whether deactivated doctors retain any read-only historical view are pending client sign-off under Q15/Q21; no duration is assumed yet.)*
@@ -87,17 +89,21 @@ Every table in `public` has `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;` and
   - `UPDATE`: self may only update `full_name` and `phone` (enforced via column privileges / trigger blocking changes to `role`, `is_active`, `email_verified_at`).
   - `INSERT` / `DELETE`: server/service-role or Auth trigger only.
 - **`patients`:**
-  - `SELECT`: self (`profile_id = auth.uid()`), `admin`, `receptionist`, or `doctor` with `doctor_has_patient_relationship(id)`.
-  - `UPDATE`: self (allowed mutable fields only; `patient_code` immutable) or `admin`.
+  - `SELECT`: self / permitted dependent via `private.can_access_patient(id, 'view')`, `admin`, `receptionist`, or `doctor` with `doctor_has_patient_relationship(id)`.
+  - `UPDATE`: self / permitted dependent (allowed mutable fields only; `patient_code` immutable) or `admin`.
 - **`doctors`:**
-  - Public directory exposed via a **restricted view** (`public_doctors_view`) containing only safe fields (`id`, `department_id`, `full_name`, `specialty`, `qualifications`, `bio`, `consultation_duration_minutes`) for `status = 'active'` — never exposing `email`, `phone`, `license_number` (unless client wants license public), or deactivation reasons to `anon`/patients.
+  - Public directory exposed via a **restricted view** (`public_doctors_view`) containing only safe fields (`id`, `department_id`, `full_name`, `specialty`, `qualifications`, `bio`, `experience_years`, `offered_durations_minutes`, optional `profile_photo_path`) for `status = 'active'` — **`license_number` (registration number) is HIDDEN until hospital confirms disclosure policy**, along with `email`, `phone`, and deactivation metadata.
+  - Doctors may directly update **contact details, photo, and experience**; changes to **registration number, qualifications, and specialization** require **Admin approval** via `doctor_profile_change_requests`.
+  - Patients may independently update **contact details and address**; changes to **identity fields** (full legal name, DOB) require verification.
   - Direct table `SELECT`: owning doctor, `admin`, `receptionist`.
-  - Mutations: `admin` only (and doctor bio subset via RPC).
+  - Mutations: `admin` only (and doctor bio / schedule / contact / photo / experience subset via validated RPC).
+  - **Single `admin` role for MVP.**
+  - **Doctor post-consultation historical medical-record access:** scoped to a configurable `hospital_settings.doctor_post_consult_access_days` window (exact duration left open/nullable until hospital sets it). Patients and doctors view their respective **historical appointment lists** indefinitely, subject to retention policy.
 - **`appointments`:**
-  - `SELECT`: patient (`patient_id = current_patient_id()`), doctor (`doctor_id = current_doctor_id()`), `admin`, `receptionist`.
+  - `SELECT`: patient / permitted dependent via `private.can_access_patient(patient_id, 'view')`, doctor (`doctor_id = current_doctor_id()`), `admin`, `receptionist`.
   - **Direct `INSERT` / `UPDATE` / `DELETE` disabled for all client roles.** All state changes go through validated transactional RPC functions (`book_appointment`, `reschedule_appointment`, `cancel_appointment`, etc.).
 - **`documents`:**
-  - `SELECT`: owning patient, `admin`, or `doctor` with active relationship; Help Desk access gated by client decision Q12 (metadata only by default).
+  - `SELECT`: patient / permitted dependent via `private.can_access_patient(patient_id, 'manage_documents')` (or `can_view_records`), `admin`, `doctor` with active relationship, or `receptionist` *(under Decision 12 proposal — authenticated, role-controlled, audit-logged, private storage, restricted to legitimate support needs; legal review `C-02`)*.
   - `INSERT` / finalize / download URL issuance: brokered via Edge Functions.
 - **`audit_logs` & `appointment_events`:**
   - `SELECT`: `audit_logs` = `admin` only; `appointment_events` = scoped to who can view the parent appointment.
@@ -112,5 +118,5 @@ Every table in `public` has `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;` and
 ## 5. Minimum Necessary Access (Healthcare Best Practice)
 
 - **Doctors** can only see records and documents for patients who have (or had) an appointment with **that doctor** — not arbitrary hospital patients.
-- **Receptionist / Help Desk** can search and manage scheduling/logistics without seeing sensitive medical PDFs/images by default (unless client confirms otherwise in Q12).
+- **Receptionist / Help Desk *(Updated per Decision 12 / `C-02` proposal)*:** Help Desk staff may view and download patient-uploaded medical documents under **authenticated role-based authorization**. Security controls remain **mandatory and unweakened** in MVP: private bucket (`public = false`), default-deny `storage.objects`, short-lived signed URLs (60–120 s), and append-only audit logging capturing **`staff_id` (`actor_id`), `patient_id`, `document_id`, `action`, and `timestamp`**. **Mandatory access-reason prompts are deferred to a future release.** Legal/compliance sign-off remains pending.
 - **Deactivated accounts** (`profiles.is_active = false`) immediately lose access in RLS helper checks on their very next request, even before an existing JWT expires.

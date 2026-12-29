@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import {
   Activity,
   CalendarClock,
@@ -19,6 +19,7 @@ import { RouteErrorFallback } from '@/app/components/route-error-fallback';
 import { RouteFallback } from '@/app/components/route-fallback';
 import { PortalLayout, type PortalNavItem } from '@/app/layouts/portal-layout';
 import { PublicLayout } from '@/app/layouts/public-layout';
+import { ProtectedRoute } from '@/features/auth/protected-route';
 
 const PublicHomePage = lazy(() =>
   import('@/features/public/public-home-page').then((m) => ({ default: m.PublicHomePage })),
@@ -26,10 +27,24 @@ const PublicHomePage = lazy(() =>
 const DesignSystemPage = lazy(() =>
   import('@/features/public/design-system-page').then((m) => ({ default: m.DesignSystemPage })),
 );
-const AuthPlaceholderPage = lazy(() =>
-  import('@/features/auth/auth-placeholder-page').then((m) => ({
-    default: m.AuthPlaceholderPage,
+const LoginPage = lazy(() =>
+  import('@/features/auth/login-page').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('@/features/auth/register-page').then((m) => ({ default: m.RegisterPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('@/features/auth/forgot-password-page').then((m) => ({
+    default: m.ForgotPasswordPage,
   })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/features/auth/reset-password-page').then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
+);
+const AuthCallbackPage = lazy(() =>
+  import('@/features/auth/auth-callback-page').then((m) => ({ default: m.AuthCallbackPage })),
 );
 const PatientOverviewPage = lazy(() =>
   import('@/features/patients/patient-overview-page').then((m) => ({
@@ -156,7 +171,12 @@ export const router = createBrowserRouter([
     children: [
       { path: '/', element: withSuspense(<PublicHomePage />) },
       { path: '/design-system', element: withSuspense(<DesignSystemPage />) },
-      { path: '/auth', element: withSuspense(<AuthPlaceholderPage />) },
+      { path: '/auth', element: <Navigate to="/auth/login" replace /> },
+      { path: '/auth/login', element: withSuspense(<LoginPage />) },
+      { path: '/auth/register', element: withSuspense(<RegisterPage />) },
+      { path: '/auth/forgot-password', element: withSuspense(<ForgotPasswordPage />) },
+      { path: '/auth/reset-password', element: withSuspense(<ResetPasswordPage />) },
+      { path: '/auth/callback', element: withSuspense(<AuthCallbackPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -164,11 +184,13 @@ export const router = createBrowserRouter([
     path: '/patient',
     errorElement: <RouteErrorFallback />,
     element: (
-      <PortalLayout
-        portalName="Patient Portal"
-        portalDescription="Self-service appointments, history, profile, and permitted documents."
-        navItems={patientNav}
-      />
+      <ProtectedRoute allowedRoles={['patient']}>
+        <PortalLayout
+          portalName="Patient Portal"
+          portalDescription="Self-service appointments, history, profile, and permitted documents."
+          navItems={patientNav}
+        />
+      </ProtectedRoute>
     ),
     children: [
       { index: true, element: withSuspense(<PatientOverviewPage />) },
@@ -179,11 +201,13 @@ export const router = createBrowserRouter([
     path: '/doctor',
     errorElement: <RouteErrorFallback />,
     element: (
-      <PortalLayout
-        portalName="Doctor Portal"
-        portalDescription="Schedules, availability, appointments, and assigned patient care."
-        navItems={doctorNav}
-      />
+      <ProtectedRoute allowedRoles={['doctor']}>
+        <PortalLayout
+          portalName="Doctor Portal"
+          portalDescription="Schedules, availability, appointments, and assigned patient care."
+          navItems={doctorNav}
+        />
+      </ProtectedRoute>
     ),
     children: [
       { index: true, element: withSuspense(<DoctorOverviewPage />) },
@@ -194,11 +218,13 @@ export const router = createBrowserRouter([
     path: '/helpdesk',
     errorElement: <RouteErrorFallback />,
     element: (
-      <PortalLayout
-        portalName="Help Desk Portal"
-        portalDescription="Patient lookup, assisted scheduling, support tickets, and outreach."
-        navItems={helpDeskNav}
-      />
+      <ProtectedRoute allowedRoles={['receptionist']}>
+        <PortalLayout
+          portalName="Help Desk Portal"
+          portalDescription="Patient lookup, assisted scheduling, and appointment assistance."
+          navItems={helpDeskNav}
+        />
+      </ProtectedRoute>
     ),
     children: [
       { index: true, element: withSuspense(<HelpDeskOverviewPage />) },
@@ -209,11 +235,13 @@ export const router = createBrowserRouter([
     path: '/admin',
     errorElement: <RouteErrorFallback />,
     element: (
-      <PortalLayout
-        portalName="Admin Portal"
-        portalDescription="Doctor onboarding, deactivation handling, staff oversight, and audit logs."
-        navItems={adminNav}
-      />
+      <ProtectedRoute allowedRoles={['admin']}>
+        <PortalLayout
+          portalName="Admin Portal"
+          portalDescription="Doctor onboarding, deactivation handling, staff oversight, and audit logs."
+          navItems={adminNav}
+        />
+      </ProtectedRoute>
     ),
     children: [
       { index: true, element: withSuspense(<AdminOverviewPage />) },

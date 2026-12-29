@@ -76,6 +76,7 @@ npm run dev
 All architectural, database, security, workflow, and delivery planning lives in `docs/`:
 
 - [Project Overview](file:///Users/mahendra/AI/MediFlow/docs/PROJECT_OVERVIEW.md) — Product identity, scope, design tokens, non-goals.
+- [Client Decision Register](file:///Users/mahendra/AI/MediFlow/docs/CLIENT_DECISION_REGISTER.md) — 17 round-1 user-preferred proposals (pending hospital/client sign-off), open questions, deferred features, and design conflicts.
 - [Requirements](file:///Users/mahendra/AI/MediFlow/docs/REQUIREMENTS.md) — Confirmed requirements, assumptions, and open client questions.
 - [Architecture](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE.md) — System architecture, layers, high-level topology.
 - [Architecture Decisions (ADRs)](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE_DECISIONS.md) — Formal ADRs, alternatives considered, trade-offs, and status.
@@ -102,4 +103,4 @@ All architectural, database, security, workflow, and delivery planning lives in 
 
 ## Next Step
 
-Review the Phase 2 frontend foundation and design system, and confirm client answers to the blocking Phase 3/5 questions in [REQUIREMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/REQUIREMENTS.md#L121-L162) before proceeding to **Phase 3: Supabase Configuration & Database Migrations**.
+Review the updated requirements baseline and [CLIENT_DECISION_REGISTER.md](file:///Users/mahendra/AI/MediFlow/docs/CLIENT_DECISION_REGISTER.md) (`User-preferred proposal — pending hospital/client sign-off`), resolve the open hospital/legal confirmations and conflicts `C-01`–`C-06`, and then approve **Phase 3: Supabase Configuration & Database Migrations**.

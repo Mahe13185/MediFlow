@@ -53,7 +53,8 @@ MediFlow processes **sensitive personal and health data (PHI)**. Security is tre
 
 ## 4. Document Storage Security
 
-- **Bucket:** `patient-documents` — **Private (`public = false`)**, `file_size_limit = 10485760` *(10 MB proposed default `AS-07`)*, `allowed_mime_types = ['application/pdf','image/jpeg','image/png','image/webp']`.
+- **Bucket:** `patient-documents` — **Private (`public = false`)**, configurable defaults in `hospital_settings`: **`10 MB` max file size (`10485760` bytes)**, allowed MIME types **`['application/pdf','image/jpeg','image/png']`** (PDF/JPG/JPEG/PNG — `WebP` excluded from initial default). **No fixed document-count limit.**
+- **Soft removal:** Patient document removal sets `removed_at` / `upload_status = 'archived'` and **never permanently deletes** stored objects or metadata.
 - **Default-Deny `storage.objects` RLS (`ADR-06`):** Setting `public = false` alone does **not** block authenticated REST requests if permissive policies exist on `storage.objects`. MediFlow defines **zero** `SELECT`/`INSERT`/`UPDATE`/`DELETE` policies on `storage.objects` for `anon` or `authenticated`. Clients **cannot** call `/storage/v1/object/authenticated/patient-documents/...` directly.
 - **Path Schema:** `patients/<patient_id>/<document_id>/<sanitized_filename>` (prevents path traversal and filename collisions).
 - **Upload Flow:**
@@ -129,4 +130,15 @@ Engineering controls designed to support compliance (pending hospital legal coun
 | **Data Principal Rights** | Support profile access/correction requests and structured deletion/anonymization requests (balanced against statutory medical record retention laws). |
 | **Grievance Redressal** | Surface hospital Grievance Officer contact details in Privacy Policy and Support flows (identity pending client input). |
 | **Breach Readiness** | Audit logs, delivery logs, and incident runbook enable timely forensic review and regulatory/principal notification. |
-| **Children's Data** | Dependent/minor account consent rules deferred until Q3 (family profiles) is confirmed. |
+| **Children's / Dependent Data** | Family/dependent accounts proposed in Decision 3; DPDP verifiable guardian consent and adult-dependent boundaries require legal sign-off before Phase 5. |
+
+### Additional Security Notes From Round 1 Proposals (`CLIENT_DECISION_REGISTER.md`)
+
+- **Help Desk Document Access (`C-02` — Decision 12 proposal):** Help Desk staff may view and download patient-uploaded medical documents under **authenticated role-based authorization**. **No security controls are weakened:** documents remain in the private bucket (`public = false`) with default-deny `storage.objects` RLS, Edge Function RBAC verification, and short-lived signed URLs (60–120 s). **Initial-release audit logging MUST record `staff_id` (`actor_id`), `patient_id`, `document_id`, `action`, and `timestamp` (`created_at`).** **Mandatory access-reason prompts are deferred to a future release.** Hospital legal/compliance review of minimum-necessary PHI posture remains pending.
+- **Dependent Access Boundaries (`C-03` — Decision 3 proposal):** Minors may be managed by an authorized parent/guardian; **adult dependents do NOT automatically grant full access** to the primary account holder and require explicit, revocable, auditable authorization. Permission-transition rules when a minor reaches adulthood must be supported without inventing legal age/consent rules (pending hospital/legal review).
+- **Optional Doctor Proof Uploads (Decision 11):** Any optional registration/qualification proof uploads submitted during doctor onboarding **must** be stored in a **private** bucket (never public), validated for MIME/magic bytes/size, and audited on Admin access.
+- **No Auto-Deletion on Deactivation & Retention Governance (Decision 15):** Account deactivation (`is_active = false`) revokes access immediately and **never** deletes medical records, appointments, documents, or audit logs. Retention durations remain pending hospital management and legal review.
+- **Aadhaar / PAN & ABHA / ABDM (Decisions 1 & 16):** Not collected or modeled by default.
+- **Public Doctor Registration Number:** `license_number` is **hidden** from `public_doctors_view` until the hospital confirms its public disclosure policy.
+- **Guardian Adulthood Transition:** Guardian access is designed for **automatic revocation** at the legally applicable adulthood transition (`patient_account_access.adulthood_transition_date` hook). No legal age or consent wording is hardcoded until hospital legal counsel confirms it.
+- **Reactivation Controls:** Patient reactivation requires authorized Help Desk/Admin after identity verification; doctor reactivation requires Admin review of existing profile and credentials.

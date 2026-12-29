@@ -2,14 +2,14 @@
 
 > **Engine:** PostgreSQL 15+ (Supabase)
 > **Extensions Required:** `pgcrypto`, `btree_gist`, `pg_cron`, `pg_net` *(enabled via migrations in controlled schemas)*
-> **Status:** Proposed Logical & Physical Schema — **Patient identity fields remain provisional pending client sign-off.**
+> **Status:** Proposed Logical & Physical Schema — **All 17 discussion items in [CLIENT_DECISION_REGISTER.md](file:///Users/mahendra/AI/MediFlow/docs/CLIENT_DECISION_REGISTER.md) are `User-preferred proposal — pending hospital/client sign-off`. Do NOT finalize Phase 3 migrations until noted conflicts (`C-01`–`C-06`) and hospital sign-offs are resolved.**
 
 ---
 
 ## 1. Design Conventions
 
 - **Primary Keys:** `uuid` (`gen_random_uuid()`) for all entity tables; avoids sequential ID enumeration attacks.
-- **Public Patient Identifier:** Separate human-readable unique `patient_code` (e.g., `MF-2026-000123`) generated via PostgreSQL `SEQUENCE` inside the registration/profile creation transaction. Format pending client approval.
+- **Public Patient Identifier:** Separate human-readable unique `patient_code` with proposed format **`MF-YYYY-000001`** (e.g., `MF-2026-000123`, Decision 2 — *pending hospital/client sign-off*). Generate atomically in PostgreSQL using a yearly counter table (`patient_id_counters (year int PRIMARY KEY, last_value bigint NOT NULL)`) updated via `INSERT ... ON CONFLICT (year) DO UPDATE SET last_value = patient_id_counters.last_value + 1 RETURNING last_value` (or dedicated `SEQUENCE`) inside the registration transaction so concurrent signups cannot produce duplicates. Confirm annual reset vs. continuous numbering before Phase 3.
 - **Timestamps:** All timestamps are `timestamptz` stored in **UTC**. Hospital display timezone (`Asia/Kolkata` by default) is applied in UI/email rendering and schedule expansion.
 - **Enumerations:** PostgreSQL `ENUM` types (or `text` with `CHECK` constraints — `CHECK` constraints are used where future value additions must be low-friction in migrations).
 - **Soft State vs Deletion:** Clinical, appointment, document, notification, and audit records are **never hard-deleted** by normal workflows. Use explicit lifecycle statuses (`deactivated`, `cancelled`, `archived`, `rescheduled`).
@@ -23,7 +23,8 @@
 ```mermaid
 erDiagram
     AUTH_USERS ||--|| PROFILES : "1:1 identity"
-    PROFILES ||--o| PATIENTS : "patient role"
+    PROFILES ||--o{ PATIENT_ACCOUNT_ACCESS : "manages self/dependents"
+    PATIENTS ||--o{ PATIENT_ACCOUNT_ACCESS : "permissioned access"
     PROFILES ||--o| DOCTORS : "doctor role"
     PROFILES ||--o{ DOCTOR_APPLICATIONS : "reviews (admin)"
     DEPARTMENTS ||--o{ DOCTORS : "employs"
@@ -36,17 +37,14 @@ erDiagram
     APPOINTMENTS ||--o{ APPOINTMENT_EVENTS : "immutable history"
     PATIENTS ||--o{ DOCUMENTS : "owns"
     APPOINTMENTS ||--o{ DOCUMENTS : "optional link"
-    PATIENTS ||--o{ SUPPORT_TICKETS : "concerns"
-    APPOINTMENTS ||--o{ SUPPORT_TICKETS : "optional link"
-    SUPPORT_TICKETS ||--o{ SUPPORT_TICKET_MESSAGES : "correspondence"
     APPOINTMENTS ||--o{ NOTIFICATIONS : "triggers"
-    SUPPORT_TICKETS ||--o{ NOTIFICATIONS : "triggers"
+    PATIENTS ||--o{ NOTIFICATIONS : "outreach (if email)"
     PROFILES ||--o{ AUDIT_LOGS : "actor"
 ```
 
 ### Table Inventory
 
-**Core Requested Tables (12):**
+**Core Initial-Release Tables (10 active + 1 deferred + 1 deferred supporting):**
 1. `profiles`
 2. `patients`
 3. `departments`
@@ -56,15 +54,20 @@ erDiagram
 7. `appointments`
 8. `appointment_events`
 9. `documents`
-10. `support_tickets`
-11. `notifications`
-12. `audit_logs`
+10. `notifications`
+11. `audit_logs`
+12. `hospital_settings` *(single-row central config: Mon–Sat 09:00–18:00 IST, Sunday & holidays closed, min lead = 60 min, max advance = 30 days, slot grid = 15 min, default buffer = 10 min, max doc size = 10 MB, allowed doc MIME = PDF/JPG/JPEG/PNG, configurable `doctor_post_consult_access_days` [nullable until hospital sets] — all `User-preferred proposal — pending hospital/client sign-off`)*
 
-**Justified Supporting Tables (2):**
-13. `doctor_applications` — Keeps unapproved onboarding applicants completely isolated from active `doctors` and public scheduling queries (ADR-04).
-14. `support_ticket_messages` — Captures help desk internal notes and outbound email correspondence per ticket without overwriting ticket state.
+**Supporting Initial-Release Tables (4):**
+13. `doctor_applications` — Keeps unapproved onboarding applicants isolated from active `doctors` (`ADR-04`).
+14. `patient_account_access` — Maps primary Auth `profiles` to independent `patients` records (supports family/dependent accounts, guardian auto-revocation hook `adulthood_transition_date`, revocable adult authorization).
+15. `doctor_profile_change_requests` — Tracks doctor changes requiring Admin approval (`license_number`, `qualifications`, `specialization`), while contact/photo/experience can be edited directly.
+16. `resolution_tasks` — Admin/Help Desk resolution tasks generated by doctor leave/deactivation, tracking alternative-doctor proposals (`specialization`, `availability`, `duration`), Admin confirmation, and explicit patient acceptance/rejection.
 
-*(Optional configuration table in Phase 3: `hospital_settings` for timezone, booking lead time, cancellation cutoff, and holiday defaults — single-row table.)*
+**Deferred Future-Release Tables (Excluded From MVP per Decision 13):**
+- `support_tickets` — **Deferred (Future Release)**; design preserved below for reference only.
+- `support_ticket_messages` — **Deferred (Future Release)**; design preserved below for reference only.
+- *(Note: Non-essential communication preferences table/columns should be added separately if marketing/non-essential messages are introduced later — Decision 14.)*
 
 ---
 
@@ -88,33 +91,61 @@ Links 1:1 with `auth.users`. Holds trusted application role and basic account st
 - **Indexes:** Unique index on `lower(email)`, index on `(role, is_active)`.
 - **Security Note:** Source of truth for email verification is `auth.users.email_confirmed_at`; `profiles.email_verified_at` is a read-only server-maintained mirror. Enforce **both** column-level `UPDATE` grants (`GRANT UPDATE (full_name, phone)`) **and** a `BEFORE UPDATE` trigger blocking changes to `role`, `is_active`, `email`, and `email_verified_at`. Auth `AFTER INSERT` trigger unconditionally sets `role = 'patient'`, ignoring `raw_user_meta_data`.
 
-### 3.2 `patients`
-Stores patient-specific profile and internal identifier. **Fields marked *(Provisional)* require client confirmation before Phase 3 migration.**
+### 3.2 `patients` & `patient_account_access`
+Stores independent patient records and internal identifier. **Aligned with Decisions 1–4 (`User-preferred proposal — pending hospital/client sign-off`).**
 
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK, DEFAULT `gen_random_uuid()` |
-| `profile_id` | `uuid` | UNIQUE, Nullable *(only if walk-in/no-email patients are approved later)*, FK → `profiles(id)` |
-| `patient_code` | `text` | UNIQUE, NOT NULL — generated via sequence (e.g., `MF-2026-000123`) *(format provisional)* |
-| `date_of_birth` | `date` | Nullable *(Provisional: required vs optional)* |
-| `gender` | `text` | Nullable *(Provisional: enum values TBD)* |
-| `blood_group` | `text` | Nullable *(Provisional)* |
-| `address_line1` | `text` | Nullable *(Provisional)* |
-| `address_line2` | `text` | Nullable *(Provisional)* |
-| `city` | `text` | Nullable *(Provisional)* |
-| `state` | `text` | Nullable *(Provisional)* |
-| `postal_code` | `text` | Nullable *(Provisional)* |
-| `emergency_contact_name` | `text` | Nullable *(Provisional)* |
-| `emergency_contact_phone` | `text` | Nullable *(Provisional)* |
+| `patient_code` | `text` | UNIQUE, NOT NULL — `MF-YYYY-000001` generated atomically at DB level (Decision 2 — *reset rule pending confirmation*) |
+| `full_legal_name` | `text` | NOT NULL *(Decision 1 required)* |
+| `date_of_birth` | `date` | NOT NULL *(Decision 1 required — verify legacy migration exceptions)* |
+| `email` | `text` | Nullable *(required for online self-registration; nullable for Help Desk walk-in patients per Decision 4)* |
+| `mobile_number` | `text` | NOT NULL *(Decision 1 & 4 mandatory — format/OTP check pending confirmation)* |
+| `gender` | `text` | Nullable *(Decision 1 optional — enum values TBD)* |
+| `blood_group` | `text` | Nullable *(Decision 1 optional)* |
+| `address_line1` | `text` | Nullable *(Decision 1 optional)* |
+| `address_line2` | `text` | Nullable *(Decision 1 optional)* |
+| `city` | `text` | Nullable *(Decision 1 optional)* |
+| `state` | `text` | Nullable *(Decision 1 optional)* |
+| `postal_code` | `text` | Nullable *(Decision 1 optional)* |
+| `emergency_contact_name` | `text` | Nullable *(Decision 1 optional)* |
+| `emergency_contact_phone` | `text` | Nullable *(Decision 1 optional)* |
+| `is_email_notifications_enabled` | `boolean` | NOT NULL DEFAULT `false` *(true when verified email present; false for no-email patients per Decision 4)* |
+| `is_active` | `boolean` | NOT NULL DEFAULT `true` *(never auto-delete medical records on deactivation — Decision 15)* |
 | `consent_version` | `text` | Nullable *(tracks DPDP privacy notice acceptance)* |
 | `consented_at` | `timestamptz` | Nullable |
 | `created_by` | `uuid` | Nullable FK → `profiles(id)` (self or receptionist/admin) |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
-> **Important:** Government identity numbers (e.g., Aadhaar/PAN) are **intentionally omitted** until the hospital's legal team confirms lawful basis, encryption design, and retention rules.
+> **Explicit Exclusions:** **Aadhaar / PAN** are **not** collected by default (Decision 1). **ABHA / ABDM** identifiers are **not** collected or modeled by default (Decision 16 — undecided).
 
-- **Indexes:** Unique on `patient_code`, unique on `profile_id` (where not null), trigram (`pg_trgm`) or B-tree prefix index on `lower(full_name)` (on `profiles`) & `patient_code` for Help Desk lookup.
+#### `patient_account_access` *(Supporting Table — Decision 3, Conflict `C-03`)*
+Links authenticated `profiles` to independent `patients` records (replaces the earlier 1:1 `patients.profile_id UNIQUE` assumption so one primary account can manage family/dependents while preserving strict per-patient isolation):
+
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK, DEFAULT `gen_random_uuid()` |
+| `profile_id` | `uuid` | NOT NULL, FK → `profiles(id)` ON DELETE RESTRICT |
+| `patient_id` | `uuid` | NOT NULL, FK → `patients(id)` ON DELETE RESTRICT |
+| `relationship` | `text` | NOT NULL (`self`, `child`, `spouse`, `parent`, `guardian`, `other`) |
+| `is_primary` | `boolean` | NOT NULL DEFAULT `false` |
+| `can_book` | `boolean` | NOT NULL DEFAULT `true` |
+| `can_view_records` | `boolean` | NOT NULL DEFAULT `false` *(**`C-03`:** false by default for adult dependents until explicitly authorized; minor-to-adult transition rules pending hospital/legal review!)* |
+| `can_manage_documents` | `boolean` | NOT NULL DEFAULT `false` |
+| `authorization_type` | `text` | NOT NULL DEFAULT `'self'`, `CHECK (authorization_type IN ('self','guardian_minor','adult_authorized'))` *(exact legal age/consent definitions pending hospital/legal review — `C-03`)* |
+| `status` | `text` | NOT NULL DEFAULT `'active'`, `CHECK (status IN ('active','revoked'))` |
+| `granted_by` | `uuid` | Nullable FK → `profiles(id)` *(records authorizing party for adult dependent access)* |
+| `granted_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
+| `revoked_by` | `uuid` | Nullable FK → `profiles(id)` |
+| `revoked_at` | `timestamptz` | Nullable *(revocation is soft & auditable, never hard-deleted)* |
+| `revocation_reason` | `text` | Nullable |
+| `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
+
+- **Unique Constraint:** `UNIQUE (profile_id, patient_id)`.
+- **Indexes:** Unique on `patient_code`, index on `patient_account_access (profile_id, status)`, index on `patient_account_access (patient_id, status)`, trigram (`pg_trgm`) or B-tree prefix index on `lower(full_legal_name)` and `mobile_number` for Help Desk lookup.
+- **Note:** Non-email walk-in patients have zero rows in `patient_account_access` until/unless linked to a verified login account.
 
 ### 3.3 `departments`
 
@@ -144,6 +175,8 @@ Stores onboarding submissions prior to Admin approval/rejection.
 | `license_number` | `text` | NOT NULL *(e.g., NMC / State Medical Council reg no.)* |
 | `experience_years` | `integer` | `CHECK (experience_years >= 0)` |
 | `bio` | `text` | Nullable |
+| `profile_photo_path` | `text` | Nullable *(optional per Decision 11)* |
+| `credential_proof_paths` | `text[]` | Nullable *(optional per Decision 11; **MUST reside in private storage**, never public bucket)* |
 | `status` | `text` | NOT NULL DEFAULT `'pending'`, `CHECK (status IN ('pending','under_review','approved','rejected'))` |
 | `reviewed_by` | `uuid` | Nullable FK → `profiles(id)` |
 | `reviewed_at` | `timestamptz` | Nullable |
@@ -168,8 +201,9 @@ Active and deactivated hospital doctors. Every doctor row originates from either
 | `qualifications` | `text` | NOT NULL |
 | `license_number` | `text` | UNIQUE, NOT NULL |
 | `bio` | `text` | Nullable |
-| `consultation_duration_minutes` | `integer` | NOT NULL DEFAULT `20` *(proposed default; confirm per Q6)*, `CHECK (consultation_duration_minutes BETWEEN 5 AND 180)` |
-| `buffer_minutes` | `integer` | NOT NULL DEFAULT `0`, `CHECK (buffer_minutes BETWEEN 0 AND 60)` |
+| `profile_photo_path` | `text` | Nullable *(optional per Decision 11)* |
+| `offered_durations_minutes` | `integer[]` | NOT NULL DEFAULT `'{30}'`, `CHECK (offered_durations_minutes <@ ARRAY[15,30,60] AND cardinality(offered_durations_minutes) >= 1)` *(Decision 6 — pending hospital sign-off)* |
+| `buffer_minutes` | `integer` | NOT NULL DEFAULT `10`, `CHECK (buffer_minutes BETWEEN 0 AND 60)` *(Admin-configurable; **10 minutes is preferred initial value pending hospital approval** — `C-04`, `ADR-10`)* |
 | `status` | `text` | NOT NULL DEFAULT `'active'`, `CHECK (status IN ('active','deactivated'))` |
 | `accepts_bookings` | `boolean` | NOT NULL DEFAULT `true` |
 | `deactivated_at` | `timestamptz` | Nullable |
@@ -230,12 +264,14 @@ Central scheduling table with **database-level double-booking protection**.
 | `department_id` | `uuid` | NOT NULL, FK → `departments(id)` (snapshot at booking time) |
 | `slot_start` | `timestamptz` | NOT NULL |
 | `slot_end` | `timestamptz` | NOT NULL, `CHECK (slot_end > slot_start)` |
-| `buffer_minutes_snapshot` | `integer` | NOT NULL DEFAULT `0`, `CHECK (buffer_minutes_snapshot BETWEEN 0 AND 60)` *(provisional pending Q6 — ADR-10)* |
+| `buffer_minutes_snapshot` | `integer` | NOT NULL DEFAULT `10`, `CHECK (buffer_minutes_snapshot BETWEEN 0 AND 60)` *(preferred initial default **10 minutes**, Admin-configurable, pending hospital approval — `C-04`, `ADR-10`)* |
 | `blocked_range` | `tstzrange` | NOT NULL — **trigger-maintained** column *(NOT `GENERATED`, because `timestamptz + interval` is `STABLE`, not `IMMUTABLE`, in PostgreSQL!)*. Maintained by `BEFORE INSERT OR UPDATE` trigger as `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')`, with `CHECK (lower(blocked_range) = slot_start AND upper(blocked_range) >= slot_end AND lower_inc(blocked_range) AND NOT upper_inc(blocked_range))`. |
-| `status` | `text` | NOT NULL DEFAULT `'confirmed'`, `CHECK (status IN ('confirmed','checked_in','in_consultation','completed','cancelled','no_show','rescheduled'))` *(operational states conditional on Q10)* |
+| `status` | `text` | NOT NULL DEFAULT `'confirmed'`, `CHECK (status IN ('confirmed','checked_in','in_consultation','completed','cancelled','no_show','rescheduled'))` *(**`C-01` proposed direction:** `rescheduled` retained as **internal DB status** on superseded rows; 6 main patient-facing statuses shown in UI — pending hospital/client sign-off)* |
 | `booking_source` | `text` | NOT NULL, `CHECK (booking_source IN ('patient_portal','helpdesk','admin'))` |
 | `reason_for_visit` | `text` | Nullable *(brief non-sensitive booking note)* |
 | `booked_by` | `uuid` | NOT NULL, FK → `profiles(id)` |
+| `patient_reschedule_count` | `integer` | NOT NULL DEFAULT `0`, `CHECK (patient_reschedule_count >= 0)` *(tracks patient-initiated reschedules across the **entire original appointment chain** — max 2; staff/admin/deactivation reschedules do NOT increment)* |
+| `original_appointment_id` | `uuid` | Nullable FK → `appointments(id)` *(points to root appointment of reschedule chain for fast chain-wide quota enforcement)* |
 | `rescheduled_from_id` | `uuid` | Nullable UNIQUE FK → `appointments(id)` |
 | `rescheduled_to_id` | `uuid` | Nullable UNIQUE FK → `appointments(id)` |
 | `requires_reassignment` | `boolean` | NOT NULL DEFAULT `false` *(set when doctor is deactivated, schedule shrinks, or leave/holiday conflicts)* |
@@ -270,8 +306,8 @@ ALTER TABLE appointments
     ON appointments (booked_by, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
   ```
-- **Patient self-overlap constraint *(Provisional — depends on Q3 & Q20)*:**
-  If single-patient-per-account is confirmed and patients may not hold overlapping visits, enforce:
+- **Independent Patient Overlap Constraint (`C-04` — User-preferred proposal, pending hospital/client sign-off):**
+  Enforces that **one `patient_id` cannot hold overlapping confirmed appointments, even across different doctors**, using the actual visit window (`[slot_start, slot_end)`, NOT the doctor's buffer). Separate dependents have distinct `patient_id`s, so a parent can book two children simultaneously:
   ```sql
   ALTER TABLE appointments
     ADD CONSTRAINT no_overlapping_patient_appointments
@@ -281,7 +317,7 @@ ALTER TABLE appointments
     )
     WHERE (status IN ('confirmed', 'checked_in', 'in_consultation'));
   ```
-  *(Note: revisit/remove if family/dependent bookings share one `patient_id` or concurrent diagnostics are required.)*
+  - **Doctor independence guaranteed:** Because `no_overlapping_doctor_appointments` keys on `doctor_id` and `no_overlapping_patient_appointments` keys on `patient_id`, **different doctors consulting different patients simultaneously are never blocked**, and one doctor's 10-minute buffer never blocks another doctor's availability.
 - **Indexes:**
   - `(doctor_id, slot_start)` WHERE `status IN ('confirmed','checked_in','in_consultation')`
   - `(patient_id, slot_start DESC)`
@@ -321,17 +357,19 @@ Metadata for files stored in the private `patient-documents` Supabase Storage bu
 | `original_filename` | `text` | NOT NULL (sanitized for display) |
 | `storage_bucket` | `text` | NOT NULL DEFAULT `'patient-documents'` |
 | `storage_path` | `text` | UNIQUE, NOT NULL (`patients/<patient_id>/<document_id>/<sanitized_name>`) |
-| `mime_type` | `text` | NOT NULL, `CHECK (mime_type IN ('application/pdf','image/jpeg','image/png','image/webp'))` |
-| `file_size_bytes` | `bigint` | NOT NULL, `CHECK (file_size_bytes > 0 AND file_size_bytes <= 10485760)` |
+| `mime_type` | `text` | NOT NULL, `CHECK (mime_type IN ('application/pdf','image/jpeg','image/png'))` *(PDF/JPG/JPEG/PNG initial default; configurable via `hospital_settings` — **no fixed document-count limit**)* |
+| `file_size_bytes` | `bigint` | NOT NULL, `CHECK (file_size_bytes > 0)` *(runtime limit enforced from `hospital_settings.max_document_size_bytes`, initially **10 MB / `10485760`**)* |
 | `sha256_checksum` | `text` | Nullable (populated on finalized upload for integrity) |
 | `upload_status` | `text` | NOT NULL DEFAULT `'pending'`, `CHECK (upload_status IN ('pending','verified','rejected','archived'))` |
+| `removed_at` | `timestamptz` | Nullable *(soft removal — **does NOT permanently delete** stored record/file)* |
+| `removed_by` | `uuid` | Nullable FK → `profiles(id)` |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 | `archived_at` | `timestamptz` | Nullable |
 
 - **Indexes:** `(patient_id, created_at DESC)`, `(appointment_id)` WHERE not null, `(upload_status)`.
 
-### 3.11 `support_tickets`
-Help Desk support request tracking.
+### 3.11 `support_tickets` *(DEFERRED — Excluded From Initial Release / MVP per Decision 13)*
+Retained for future-release reference only. Do **not** create in Phase 3 initial migrations unless scope changes.
 
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
@@ -352,8 +390,8 @@ Help Desk support request tracking.
 
 - **Indexes:** `(status, priority, created_at DESC)`, `(assigned_to, status)`, `(patient_id)`.
 
-### 3.12 `support_ticket_messages` *(Supporting Table)*
-Tracks internal help desk notes and outbound patient emails linked to a ticket.
+### 3.12 `support_ticket_messages` *(DEFERRED — Excluded From Initial Release / MVP per Decision 13)*
+Retained for future-release reference only. Do **not** create in Phase 3 initial migrations unless scope changes.
 
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
@@ -375,10 +413,11 @@ Transactional outbox & delivery ledger for emails (confirmations, 24h reminders,
 | `idempotency_key` | `text` | UNIQUE, NOT NULL (e.g., `appt:<id>:confirmation`, `appt:<id>:reminder_24h`) |
 | `channel` | `text` | NOT NULL DEFAULT `'email'`, `CHECK (channel IN ('email'))` |
 | `template_key` | `text` | NOT NULL |
-| `recipient_email` | `text` | NOT NULL |
+| `recipient_email` | `text` | NOT NULL *(rows are only inserted when patient has a valid email address; no-email patients per Decision 4 do NOT enqueue email rows)* |
 | `recipient_profile_id` | `uuid` | Nullable FK → `profiles(id)` |
 | `appointment_id` | `uuid` | Nullable FK → `appointments(id)` |
-| `support_ticket_id` | `uuid` | Nullable FK → `support_tickets(id)` |
+| `support_ticket_id` | `uuid` | Nullable *(deferred to future release — Decision 13; omit FK in Phase 3 MVP migration)* |
+| `patient_id` | `uuid` | Nullable FK → `patients(id)` *(used for Help Desk outreach without tickets in MVP — `C-06`)* |
 | `payload` | `jsonb` | NOT NULL DEFAULT `'{}'::jsonb` *(minimal template vars — avoid sensitive medical content)* |
 | `scheduled_for` | `timestamptz` | NOT NULL DEFAULT `now()` |
 | `next_attempt_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
@@ -410,6 +449,7 @@ Append-only security & administrative audit trail.
 | `action` | `text` | NOT NULL (e.g., `doctor.deactivated`, `document.signed_url_issued`, `appointment.cancelled_by_admin`) |
 | `entity_type` | `text` | NOT NULL |
 | `entity_id` | `uuid` | Nullable |
+| `patient_id` | `uuid` | Nullable FK → `patients(id)` *(populated on patient/appointment/document access events so Help Desk document audits record `actor_id` [`staff_id`], `patient_id`, `entity_id` [`document_id`], `action`, and `created_at` cleanly — `C-02`)* |
 | `summary` | `text` | NOT NULL *(human-readable, PHI-minimized)* |
 | `metadata` | `jsonb` | NOT NULL DEFAULT `'{}'::jsonb` *(diffs of non-sensitive fields only)* |
 | `ip_address` | `inet` | Nullable |
@@ -417,7 +457,7 @@ Append-only security & administrative audit trail.
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
 - **Immutability:** Revoke `UPDATE`, `DELETE`, `TRUNCATE` from `anon`, `authenticated`, and standard app roles; no RLS `UPDATE`/`DELETE` policies exist; attach a `BEFORE UPDATE OR DELETE` trigger raising an exception as defense-in-depth (`ADR-12`). Same immutability applies to `appointment_events`.
-- **Indexes:** `(created_at DESC)`, `(entity_type, entity_id)`, `(actor_id, created_at DESC)`, `(action, created_at DESC)`.
+- **Indexes:** `(created_at DESC)`, `(entity_type, entity_id)`, `(patient_id, created_at DESC) WHERE patient_id IS NOT NULL`, `(actor_id, created_at DESC)`, `(action, created_at DESC)`.
 
 ---
 
@@ -437,3 +477,4 @@ To prevent deadlocks across concurrent booking, rescheduling, cancellation, and 
 | **Deactivate Doctor** | Lock `doctors` row → set `status = 'deactivated'`, `accepts_bookings = false`, `deactivated_at`, `deactivated_by`, `deactivation_reason` → lock & flag all future `confirmed` appointments with `requires_reassignment = true` + append `reassignment_flagged` event → insert `audit_logs` → *(Edge Function bans Auth user if requested and queues Admin/Help Desk impact alert)*. |
 | **Add Leave / Holiday** | If doctor-specific, lock `doctors` row; if hospital-wide (`doctor_id IS NULL`), lock overlapping `doctors` rows in `id ASC` order → insert `doctor_unavailability` → flag overlapping future `confirmed` appointments with `requires_reassignment = true` + append `reassignment_flagged` event → insert `audit_logs`. |
 | **Approve Doctor Application** | Lock `doctor_applications` row → verify `status IN ('pending','under_review')` → link newly created Auth user/profile → insert `doctors` row → mark application `approved` with `created_doctor_id` → queue welcome/onboarding email → insert `audit_logs`. |
+| **Update Doctor Schedule (`C-05`)** | Lock `doctors` row (`FOR UPDATE`, global lock order) → validate new schedule window(s) fall within `hospital_settings` operating hours → check for any future `confirmed` (or active) appointments falling outside the proposed schedule or inside new breaks → **if any conflict exists, REJECT / BLOCK the change** returning conflicting appointment count (never silently invalidate `confirmed` bookings) → otherwise update `doctor_schedules` + append `audit_logs`. |

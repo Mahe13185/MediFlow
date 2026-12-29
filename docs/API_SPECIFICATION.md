@@ -54,16 +54,16 @@ All RPCs and Edge Functions return structured, predictable errors without leakin
 
 | Function | Allowed Roles | Purpose |
 | --- | --- | --- |
-| `get_available_slots(p_doctor_id uuid, p_from_date date, p_to_date date)` | `anon`, `patient`, `doctor`, `receptionist`, `admin` | Expands `doctor_schedules` in hospital timezone (`Asia/Kolkata` — `AS-01`), caps range at max 90 days (DoS guard), subtracts active `doctor_unavailability`, hospital holidays, past/lead-time slots, and active `appointments` (`blocked_range`). Returns `{ slot_start, slot_end }[]`. **No patient PII returned.** |
+| `get_available_slots(p_doctor_id uuid, p_from_date date, p_to_date date, p_duration_minutes int)` | `anon`, `patient`, `doctor`, `receptionist`, `admin` | Expands `doctor_schedules` within **central hospital operating hours** (Decision 5) in hospital TZ (`Asia/Kolkata` — `AS-01`), validates `p_duration_minutes` ∈ doctor's `offered_durations_minutes` (`15 / 30 / 60` — Decision 6), caps range at max `max_booking_horizon` (default 30 days, Admin-configurable — Decision 7; hard 90-day DoS cap), subtracts active `doctor_unavailability`, hospital holidays, past/lead-time slots, and active `appointments` (`blocked_range`). **No patient PII returned.** |
 | `get_alternative_slots(p_doctor_id uuid, p_target_start timestamptz, p_limit int default 5, p_include_same_dept boolean default true)` | `patient`, `receptionist`, `admin` | Returns nearest available slots with the same doctor, and optionally active doctors in the same department. |
 
 ### 2.2 Appointment Lifecycle
 
 | Function | Allowed Roles | Purpose |
 | --- | --- | --- |
-| `book_appointment(p_doctor_id uuid, p_slot_start timestamptz, p_patient_id uuid default null, p_reason_for_visit text default null, p_idempotency_key text default null)` | `patient` (own, verified), `receptionist`, `admin` | Atomically reserves slot, sets status `confirmed`, writes `appointment_events`, queues confirmation + conditional 24h reminder in `notifications`, logs audit event. Returns appointment record + confirmation code. |
-| `reschedule_appointment(p_appointment_id uuid, p_new_slot_start timestamptz, p_new_doctor_id uuid default null, p_reason text default null, p_idempotency_key text default null)` | `patient` (own, within cutoff), `receptionist`, `admin` | Atomically marks old row `rescheduled`, creates new `confirmed` row linked via `rescheduled_from_id`, cancels old pending reminder, logs events on both rows, queues rescheduled email + new 24h reminder. |
-| `cancel_appointment(p_appointment_id uuid, p_reason text default null)` | `patient` (own, within cutoff), `receptionist`, `admin` | Atomically marks appointment `cancelled`, cancels pending reminder notifications, records `appointment_events` & `audit_logs`, queues cancellation email. |
+| `book_appointment(p_doctor_id uuid, p_slot_start timestamptz, p_duration_minutes int, p_patient_id uuid default null, p_reason_for_visit text default null, p_idempotency_key text default null)` | `patient` (`can_book`, verified), `receptionist`, `admin` | Atomically reserves slot, validates `p_duration_minutes` ∈ doctor's offered durations & hospital operating hours, sets status `confirmed`, writes `appointment_events`, queues confirmation + conditional 24h reminder in `notifications` *(only when patient has email — Decision 4)*, logs audit event. |
+| `reschedule_appointment(p_appointment_id uuid, p_new_slot_start timestamptz, p_duration_minutes int default null, p_new_doctor_id uuid default null, p_reason text default null, p_idempotency_key text default null)` | `patient` (≥ 6h cutoff, max 2 patient reschedules; waived if flagged), `receptionist`, `admin` | Atomically preserves history (`ADR-05` / Conflict `C-01`), creates linked `confirmed` row, increments `patient_reschedule_count` for patient-initiated changes only (Decision 8), cancels old pending reminder, logs events, queues email if email exists. |
+| `cancel_appointment(p_appointment_id uuid, p_reason text default null)` | `patient` (≥ 6h cutoff; waived if flagged), `receptionist`, `admin` | Atomically marks appointment `cancelled`, cancels pending reminder notifications, records `appointment_events` & `audit_logs`, queues cancellation email if email exists. |
 | `transition_appointment_status(p_appointment_id uuid, p_new_status text, p_reason text default null)` | `doctor` (own), `receptionist`, `admin` | Enforces exact canonical transition table in [APPOINTMENT_WORKFLOW.md](file:///Users/mahendra/AI/MediFlow/docs/APPOINTMENT_WORKFLOW.md#L9-L60) (e.g., `confirmed → checked_in/no_show/completed`, `checked_in → in_consultation/completed/no_show`, `in_consultation → completed`). *(Optional pending Q10.)* |
 
 ### 2.3 Doctor & Patient Workflows
@@ -95,7 +95,7 @@ All endpoints validate requests with Zod and verify JWTs (except intentionally p
 
 | Function Path | Auth / Role | Purpose |
 | --- | --- | --- |
-| `POST /request-document-upload` | `patient` (own, verified), `doctor` (assigned), `admin` *(+ `receptionist` per Q12)* | Validates MIME allowlist, size ≤ 10 MB, and authorization; creates `documents` row (`pending`); returns short-lived signed upload URL + `document_id`. |
+| `POST /request-document-upload` | `patient` (own medical history, verified), `doctor` (consultation-related, assigned), `admin` *(Help Desk upload scope pending)* | Validates configurable MIME/size defaults (`application/pdf`, `image/jpeg`, `image/png`; `10 MB` max; no fixed count limit); creates `documents` row (`pending`); returns short-lived signed upload URL + `document_id`. |
 | `POST /finalize-document-upload` | Uploader or `admin` | Verifies object exists in Storage, checks real byte size + file magic bytes, computes SHA-256, marks `verified`, logs audit event. |
 | `POST /get-document-download-url` | Authorized viewer | Verifies RBAC + doctor-patient relationship + `verified` status; logs `document.signed_url_issued`; returns 60–120 s (max 300 s) signed URL. |
 
@@ -103,7 +103,7 @@ All endpoints validate requests with Zod and verify JWTs (except intentionally p
 
 | Function Path | Auth / Role | Purpose |
 | --- | --- | --- |
-| `POST /send-helpdesk-email` | `receptionist`, `admin` | Sanitizes & sends templated email linked to a `support_tickets` record, enqueues into `notifications`, stores `support_ticket_messages` row, logs audit event. |
+| `POST /send-helpdesk-email` | `receptionist`, `admin` | Sanitizes & sends templated email directly linked to `patient_id` / optional `appointment_id` in MVP (`support_tickets` deferred — Decision 13 / `C-06`), verifies patient has an email address (Decision 4), enqueues into `notifications`, logs audit event. |
 | `POST /dispatch-notifications` | Cron Vault secret only (`internal`) | Claims due `notifications` rows with `FOR UPDATE SKIP LOCKED`, checks live appointment cancellation suppression, calls Resend API with idempotency key, updates status or schedules exponential retry. |
 | `POST /webhooks/resend` | Resend webhook HMAC signature | Verifies webhook signature, updates `notifications.status` (`delivered`, `bounced`, `failed`) idempotently. |
 

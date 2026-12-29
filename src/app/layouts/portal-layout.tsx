@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { ArrowLeft, Menu, X } from 'lucide-react';
+import { ArrowLeft, LogOut, Menu, X } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { getRoleDisplayName } from '@/features/auth/auth-types';
+import { useAuth } from '@/features/auth/use-auth';
 import { cn } from '@/lib/utils';
 
 export interface PortalNavItem {
@@ -22,6 +24,7 @@ interface PortalLayoutProps {
 
 export function PortalLayout({ portalName, portalDescription, navItems }: PortalLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { account, signOut } = useAuth();
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -155,7 +158,22 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
             </Button>
             <span className="text-sm font-semibold text-primary">{portalName}</span>
           </div>
-          <Badge variant="mint">UI Shell • Auth in Phase 4</Badge>
+          <div className="flex items-center gap-2.5">
+            {account ? (
+              <>
+                <span className="hidden text-xs text-muted-foreground sm:inline">
+                  {account.full_name}
+                </span>
+                <Badge variant="mint">{getRoleDisplayName(account.role)}</Badge>
+                <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </Button>
+              </>
+            ) : (
+              <Badge variant="mint">Unauthenticated</Badge>
+            )}
+          </div>
         </header>
 
         <main

@@ -14,19 +14,39 @@ Two small technical dependency refinements improve delivery safety and avoid rew
 
 ---
 
+> **Scope Alignment Note:** Initial-release vs. deferred boundaries below reflect the 17 user-preferred proposals in [CLIENT_DECISION_REGISTER.md](file:///Users/mahendra/AI/MediFlow/docs/CLIENT_DECISION_REGISTER.md) (**`User-preferred proposal — pending hospital/client sign-off`**). No hospital/client sign-off has been obtained yet.
+
+### Initial-Release (MVP) vs. Deferred Scope
+
+- **Included in Initial Release (Proposed):** Single physical hospital (English only), patient registration (with email online / mobile-only via Help Desk), DB-generated `MF-YYYY-000001` IDs, family/dependent accounts with isolated records, doctor onboarding (optional photo/proofs) + independent post-approval schedule editing within hospital hours, 15/30/60 min appointment durations, 30-day default max advance booking, 6-hour patient cancel/reschedule cutoff (max 2 patient reschedules), doctor deactivation reassignment flow, 6 operational statuses, transactional emails, Help Desk patient lookup + appointment assistance + audited medical document view/download.
+- **Deferred to Future Release (NOT in MVP):**
+  - Support tickets & ticket message threads (Decision 13).
+  - Mandatory Help Desk document access-reason prompts (`C-02` / Decision 12 — *basic audit logging IS retained in MVP*).
+  - Multi-language / internationalization (i18n) expansion (Decision 17).
+  - Online payments & refunds (Decision 9 / Non-goals).
+  - SMS / WhatsApp notifications (Decision 14 / Open Q14).
+  - Non-essential marketing/promotional email campaigns (separate opt-in preference — Decision 14).
+- **Undecided / Open Policy Governance:**
+  - ABHA / ABDM integration & identifier collection (Decision 16 — undecided, not implemented).
+  - Data retention durations, privacy notice text, DPDP Grievance Officer / DPO (Decision 15 — pending legal review).
+  - Minor-to-adult dependent legal age-transition & consent rules (`C-03` — pending hospital/legal review).
+  - Hospital credential verification SOP (Decision 11), formal approval of 10-minute default buffer (`C-04`), and legal sign-off on Help Desk document access (`C-02`).
+
+---
+
 ## Phase Breakdown
 
-### Phase 1: Requirements & Architecture *(Current Phase — Complete)*
-- **Scope:** Inspect repo, establish foundation docs, schema design, RBAC matrix, booking concurrency model, notification outbox, security model, roadmap, open client questions.
-- **Exit Criteria:** Client/stakeholder sign-off on core architecture, ADRs, and blocking Phase 3/5 questions (patient identity fields, `patient_code` format, buffer/cutoff policy, deactivation behavior, Q10, Q12, Q18–Q20).
+### Phase 1: Requirements & Architecture *(Complete — Pending Client Sign-Off)*
+- **Scope:** Inspect repo, establish foundation docs, schema design, RBAC matrix, booking concurrency model, notification outbox, security model, roadmap, and round-1 [CLIENT_DECISION_REGISTER.md](file:///Users/mahendra/AI/MediFlow/docs/CLIENT_DECISION_REGISTER.md).
+- **Exit Criteria:** Formal hospital/client sign-off on `CLIENT_DECISION_REGISTER.md`, conflicts `C-01`–`C-06`, and legal/retention/credential-verification inputs before finalizing Phase 3 migrations.
 
-### Phase 2: Project Initialization & Design System
-- **Scope:** Scaffold Vite + React + TypeScript (`strict`), Tailwind CSS, `shadcn/ui`, ESLint/Prettier, Vitest/Playwright setup, routing skeleton, MediFlow color/typography/spacing tokens, accessible base components, public landing shell.
-- **Exit Criteria:** Clean build, typecheck, lint, verified WCAG AA contrast on token pairs, responsive base layout verified on desktop/tablet/mobile.
+### Phase 2: Project Initialization & Design System *(Complete — English Only MVP)*
+- **Scope:** Scaffold Vite + React + TypeScript (`strict`), Tailwind CSS, `shadcn/ui`, ESLint/Prettier, Vitest, routing skeleton, MediFlow color/typography/spacing tokens, accessible base components, public landing shell. *(English only in initial release per Decision 17; i18n deferred.)*
+- **Exit Criteria:** Clean build, typecheck, lint, format check, unit tests, zero production dependency advisories.
 
-### Phase 3: Supabase Configuration & Database Migrations
-- **Scope:** Configure local Supabase CLI project, create versioned SQL migrations for all 14 tables, `btree_gist` exclusion constraints, indexes, sequences, `private` helper functions, safe public views, seed script (synthetic data only), and TypeScript DB type generation.
-- **Exit Criteria:** Fresh `supabase db reset` succeeds cleanly; constraints verified with negative SQL tests (overlapping booking rejected, invalid status rejected, audit mutation blocked).
+### Phase 3: Supabase Configuration & Database Migrations *(In Progress — Milestone 1 Scaffolded)*
+- **Scope:** Configure local Supabase CLI project (`supabase/config.toml`), create forward-only versioned SQL migrations for initial-release MVP tables (`hospital_settings`, `profiles`, `patients`, `patient_account_access`, `departments`, `doctor_applications`, `doctors`, `doctor_profile_change_requests`, `doctor_schedules`, `doctor_unavailability`, `appointments`, `appointment_events`, `resolution_tasks`, `documents`, `notifications`, `audit_logs`), `btree_gist` exclusion constraints (doctor w/ 10m buffer + patient w/ actual slot), trigger-maintained `blocked_range`, yearly `MF-YYYY-000001` counter, `private` hardened helpers, RLS + column grants + triggers, safe views (`public_doctors_view` hiding `license_number`, `helpdesk_patient_summary_view` w/ `security_invoker = true`), core transactional RPCs, synthetic seed data, and SQL smoke/negative tests. **Excludes `support_tickets`, `support_ticket_messages`, `ABHA`, `Aadhaar`, and `PAN`.**
+- **Local Verification Note:** Execution of `supabase db reset` requires installing the Supabase CLI and starting Docker Desktop locally (or linking a `mediflow-dev` project).
 
 ### Phase 4: Authentication & Authorization
 - **Scope:** Supabase Auth email/password flows, email verification gate, password reset, MFA readiness for staff roles, `profiles` sync trigger, RLS policies on all tables, role-aware client route guards, automated RLS policy test suite across all 4 roles + `anon`.
@@ -53,7 +73,7 @@ Two small technical dependency refinements improve delivery safety and avoid rew
 - **Exit Criteria:** End-to-end UX verified across mobile/tablet/desktop with real backend integration, proper empty/loading/error states, and zero fake data.
 
 ### Phase 10: Admin & Help Desk Portals
-- **Scope:** Complete Help Desk portal (patient lookup, appointment lists, assisted booking/rescheduling/cancellation, support tickets + messages, outbound templated email) and Admin portal (doctor onboarding review, doctor/patient/appointment/staff management, reassignment queue for deactivated doctors, failed notification monitor, read-only audit log viewer).
+- **Scope:** Complete Help Desk portal (patient lookup, walk-in no-email registration, appointment lists, assisted booking/rescheduling/cancellation incl. within 6-hour cutoff, outbound appointment/support email linked to patient/appointment, authenticated medical document viewing/downloading with audit logging for `staff_id`, `patient_id`, `document_id`, `action`, `timestamp` — **mandatory access-reason prompt deferred (`C-02`) and support tickets deferred (Decision 13)**) and Admin portal (doctor onboarding review, doctor/patient/appointment/staff management, `hospital_settings` editor for central hours, 10-min default buffer & 30-day max horizon, reassignment queue for deactivated doctors, failed notification monitor, read-only audit log viewer).
 - **Exit Criteria:** Help Desk can resolve patient requests end-to-end with audit entries; Admin can review audit logs, handle deactivated doctor reassignments, and retry failed emails.
 
 ### Phase 11: Document Management

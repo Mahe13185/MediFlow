@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { NotFoundPage } from '@/app/components/not-found-page';
 import { PortalLayout } from '@/app/layouts/portal-layout';
 import { PublicLayout } from '@/app/layouts/public-layout';
+import { AuthProvider } from '@/features/auth/auth-provider';
 import { PublicHomePage } from '@/features/public/public-home-page';
 
 describe('Routing foundations', () => {
@@ -18,7 +19,11 @@ describe('Routing foundations', () => {
       { initialEntries: ['/'] },
     );
 
-    render(<RouterProvider router={testRouter} />);
+    render(
+      <AuthProvider>
+        <RouterProvider router={testRouter} />
+      </AuthProvider>,
+    );
 
     expect(screen.getByRole('heading', { name: /healthcare, connected\./i })).toBeInTheDocument();
     expect(screen.getAllByText('Patient Portal').length).toBeGreaterThan(0);
@@ -45,7 +50,11 @@ describe('Routing foundations', () => {
       { initialEntries: ['/patient/unknown-section'] },
     );
 
-    render(<RouterProvider router={testRouter} />);
+    render(
+      <AuthProvider>
+        <RouterProvider router={testRouter} />
+      </AuthProvider>,
+    );
 
     expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument();
     expect(screen.getAllByText('Patient Portal').length).toBeGreaterThan(0);

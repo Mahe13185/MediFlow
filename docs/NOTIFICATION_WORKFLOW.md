@@ -30,13 +30,15 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | `appointment_confirmed` | Successful `book_appointment` | `now()` | Patient | Never suppressed after commit |
 | `appointment_reminder_24h` | Successful `book_appointment` or `reschedule_appointment` | `slot_start - 24 hours` *(only if `slot_start - now() > 24h`)* | Patient | Suppressed if appointment status ≠ `confirmed` at send time *(also cancelled in DB on cancel/reschedule)* |
-| `appointment_cancelled` | Successful `cancel_appointment` | `now()` | Patient | Never suppressed |
-| `appointment_rescheduled` | Successful `reschedule_appointment` | `now()` | Patient | Never suppressed |
+| `appointment_cancelled` | Successful `cancel_appointment` | `now()` | **Both parties** (patient + doctor, when email exists) | Never suppressed |
+| `appointment_rescheduled` | Successful `reschedule_appointment` | `now()` | **Both parties** (patient + doctor, when email exists) | Never suppressed |
+| `doctor_leave_patient_notice` | Doctor leave/unavailability impacting `confirmed` appts | `now()` | Affected patient(s) *(if email exists)* | Creates Admin `resolution_tasks` |
+| `replacement_appointment_proposed` | Admin confirms proposed replacement doctor/slot | `now()` | Patient *(if email exists)* | Requires explicit patient acceptance |
 | `doctor_application_received` | `submit-doctor-application` | `now()` | Applicant | — |
 | `doctor_application_admin_alert` | `submit-doctor-application` | `now()` | Admin notification inbox | — |
 | `doctor_application_approved` | `approve-doctor-application` | `now()` | Doctor | — |
 | `doctor_application_rejected` | `reject-doctor-application` | `now()` | Applicant | — |
-| `helpdesk_outreach` | `send-helpdesk-email` | `now()` | Patient | Linked to `support_ticket_messages` |
+| `helpdesk_outreach` | `send-helpdesk-email` | `now()` | Patient *(if email present)* | Linked to `patient_id` / optional `appointment_id` in MVP (`support_tickets` deferred — Decision 13 / `C-06`) |
 | `doctor_deactivated_impact_alert` | `deactivate_doctor` (when > 0 future appts) | `now()` | Admin / Help Desk inbox | — |
 
 *(Email verification & password reset emails are managed directly by Supabase Auth configured to use Resend SMTP — recommended provider `ADR-11` — for consistent branding and deliverability; note that Auth SMTP delivery logs are monitored separately from the `notifications` outbox table.)*
@@ -52,6 +54,8 @@ flowchart LR
 | Cancelled 3 days before slot | Pending reminder row immediately marked `status = 'cancelled'`; worker also skips if appointment is no longer `confirmed`. |
 | Cancelled 24h 01m before slot (race with worker) | Worker re-checks `appointments.status` inside DB query right before calling Resend; aborts send and marks `cancelled`. |
 | Rescheduled from Tue → Thu | Old Tue reminder marked `cancelled`; rescheduled email sent immediately; new Thu reminder queued for `Thu slot_start - 24h`. |
+| Patient has **no email** (Help Desk walk-in, Decision 4) | Do **not** enqueue rows into `notifications` when `patients.email IS NULL`. Appointment still confirms atomically; Help Desk relies on mobile number/in-person confirmation. |
+| Non-essential marketing / promotional messages (Decision 14) | Excluded from transactional outbox. If introduced later, maintain separate opt-in preferences so transactional reminders remain unaffected. |
 | Patient email bounced earlier | Bounce recorded via webhook on `notifications`; surfaced to Help Desk/Admin UI so staff can reach patient by phone. |
 | Worker crash mid-batch | Each claim assigns a **`lock_token uuid`** (fencing token — `ADR-14`). Stale `processing` rows older than 5 minutes (`locked_at < now() - interval '5 min'`) are safely reclaimed with a new `lock_token`; late writes from the old worker fail the `WHERE id = $1 AND lock_token = $2` guard cleanly. Keep batch size small (10–25 rows) with short HTTP timeouts (10 s). |
 | Patient updated email before `T-24h` | For `appointment_reminder_24h`, worker reads the current verified email from `auth.users`/`profiles` at send time (recording the sent address back into `recipient_email` as the audit snapshot). |
@@ -80,3 +84,4 @@ flowchart LR
 - Resend webhook endpoint protected by HMAC signature verification.
 - Separate Resend API key & test recipients in Staging so synthetic tests never email real patients.
 - Cron trigger uses a Vault-stored secret header (`X-Cron-Secret`) verified with SHA-256 + constant-time comparison (`timingSafeEqual`) in `dispatch-notifications`; fails closed if secret is missing. Only `dispatch-notifications` and `webhooks/resend` deploy with `--no-verify-jwt` (`webhooks/resend` verifies raw-body Svix HMAC headers `svix-id`, `svix-timestamp`, `svix-signature` with a 5-minute replay window before JSON parsing); all other Edge Functions enforce JWT verification.
+- **MVP Channel & Language:** **Email only**, **English only** (SMS/WhatsApp and additional languages deferred to future releases). All notifications carry status **`User-preferred proposal — pending hospital/client sign-off`**.

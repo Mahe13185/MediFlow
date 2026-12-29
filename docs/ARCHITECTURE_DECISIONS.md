@@ -77,9 +77,9 @@ This document formally captures MediFlow's key architectural decisions, the alte
 
 ## ADR-05: History-Preserving New Row on Reschedule
 
-- **Status:** Proposed (Pending Review — `AS-08`)
-- **Context:** Rescheduling must preserve full historical appointment information and cancel stale reminders reliably.
-- **Decision:** Inside a single transaction, update the original row to `status = 'rescheduled'` (freeing its slot immediately), insert a new `confirmed` row linked via `rescheduled_from_id` / `rescheduled_to_id`, cancel pending reminders on the old row, and queue fresh notices on the new row.
+- **Status:** User-preferred proposal — pending hospital/client sign-off (`AS-08`, `C-01`)
+- **Context:** Rescheduling must preserve full historical appointment information and cancel stale reminders reliably. Decision 10 defines 6 main patient-facing statuses (`confirmed`, `checked_in`, `in_consultation`, `completed`, `cancelled`, `no_show`).
+- **Decision:** Retain `rescheduled` as an **internal database status** on superseded rows (never overwrite `slot_start`/`slot_end` in place), linking each superseded row to its replacement via `rescheduled_to_id` / `rescheduled_from_id`. Patient-facing UI communicates that the appointment was rescheduled without exposing internal implementation details. Track `patient_reschedule_count` separately so staff/admin/deactivation reschedules never count against the patient's 2-reschedule cap (Decision 8).
 - **Alternatives Considered:**
   1. *In-place `UPDATE` of `slot_start`/`slot_end` on the same row:* Destroys original slot snapshots unless duplicated solely in logs, complicates reminder idempotency keys, and risks subtle state confusion in reporting.
 - **Consequences:** Every appointment row represents one immutable scheduled time window; reporting on reschedule frequency and cancellations is straightforward; `rescheduled` chains stay intact across multiple reschedules.
@@ -136,9 +136,9 @@ This document formally captures MediFlow's key architectural decisions, the alte
 
 ## ADR-10: Appointment Buffer Snapshot Strategy (`blocked_range`)
 
-- **Status:** Provisional *(depends on Client Question Q6 — whether buffers are required)*
-- **Context:** If a doctor has a non-zero `buffer_minutes` setting, checking buffer overlaps only in PL/pgSQL leaves out-of-band inserts unguarded and risks breaking historical checks when `buffer_minutes` changes later.
-- **Decision:** If buffers are confirmed in Q6, snapshot `buffer_minutes_snapshot` on each `appointments` row and maintain a plain `NOT NULL` column `blocked_range tstzrange` via a **`BEFORE INSERT OR UPDATE` trigger** computing `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')`, guarded by a `CHECK` constraint (`lower(blocked_range) = slot_start AND upper(blocked_range) >= slot_end AND lower_inc(blocked_range) AND NOT upper_inc(blocked_range)`). Use `blocked_range` directly in the `btree_gist` exclusion constraint. *(Do **not** use a PostgreSQL `GENERATED ... STORED` column because `timestamptz + interval` is `STABLE`, not `IMMUTABLE`, and PostgreSQL rejects it in generated columns and index expressions.)*
+- **Status:** User-preferred proposal — pending hospital/client sign-off (`C-04`: **default 10 minutes, Admin-configurable; pending hospital approval**)
+- **Context:** Doctor appointments require buffer enforcement across every DB write path (e.g., Doctor A 10:00–10:30 blocks Doctor A until 10:40), without letting Doctor A's buffer block another doctor or falsely altering historical rows when settings change.
+- **Decision:** Snapshot `buffer_minutes_snapshot` (from Admin-configurable `hospital_settings.default_buffer_minutes`, preferred initial value **10 minutes**) on each `appointments` row and maintain a plain `NOT NULL` column `blocked_range tstzrange` via a **`BEFORE INSERT OR UPDATE` trigger** computing `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')`, guarded by a `CHECK` constraint (`lower(blocked_range) = slot_start AND upper(blocked_range) >= slot_end AND lower_inc(blocked_range) AND NOT upper_inc(blocked_range)`). Use `blocked_range` in the **doctor** `btree_gist` exclusion constraint (`doctor_id WITH =, blocked_range WITH &&`). Enforce the independent **patient** overlap exclusion constraint on `patient_id WITH =, tstzrange(slot_start, slot_end, '[)') WITH &&` (actual visit window, per actual `patient_id`, never primary account holder). *(Do **not** use a PostgreSQL `GENERATED ... STORED` column because `timestamptz + interval` is `STABLE`, not `IMMUTABLE`.)*
 - **Alternatives Considered:**
   1. *Application/RPC check only:* Vulnerable to direct SQL writes bypassing buffer rules.
 - **Consequences:** Buffer integrity is enforced atomically at DB level and insulated from retroactive schedule changes. If Q6 confirms `buffer_minutes = 0`, keep the simpler `slot_start`/`slot_end` exclusion range.
