@@ -13,6 +13,7 @@ import { renderEmailTemplate } from '../_shared/email-templates.ts';
 import { verifySvixSecret } from '../_shared/svix.ts';
 
 const DEFAULT_RESEND_URL = 'https://api.resend.com/emails';
+const DEFAULT_BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const EMAIL_TIMEOUT_MS = 10_000;
 
 interface ClaimedNotification {
@@ -74,12 +75,20 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const resendApiKey = Deno.env.get('RESEND_API_KEY');
+  const emailProviderPref = (Deno.env.get('EMAIL_PROVIDER') ?? '').trim().toLowerCase();
+  const brevoApiKey = Deno.env.get('BREVO_API_KEY')?.trim();
+  const brevoSenderEmail = Deno.env.get('BREVO_SENDER_EMAIL')?.trim();
+  const brevoSenderName = Deno.env.get('BREVO_SENDER_NAME')?.trim() || 'MediFlow';
+  const resendApiKey = Deno.env.get('RESEND_API_KEY')?.trim();
   const resendFromEmail =
     Deno.env.get('RESEND_FROM_EMAIL') ?? 'MediFlow Hospital <notifications@mediflow.invalid>';
   const resendEndpoint = resolveResendEndpoint(Deno.env.get('RESEND_API_URL'));
   const cronSecret = Deno.env.get('CRON_DISPATCH_SECRET');
   const siteUrl = Deno.env.get('SITE_URL') ?? 'http://localhost:5173';
+
+  const useBrevo =
+    emailProviderPref === 'brevo' ||
+    (emailProviderPref !== 'resend' && Boolean(brevoApiKey && brevoSenderEmail));
 
   if (!supabaseUrl || !serviceRoleKey) {
     return jsonResponse({ error: 'Dispatch service is misconfigured.' }, 503);
@@ -122,7 +131,11 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Unauthorized dispatch request.' }, 401);
   }
 
-  if (!resendApiKey || !resendApiKey.trim()) {
+  if (useBrevo) {
+    if (!brevoApiKey || !brevoSenderEmail) {
+      return jsonResponse({ error: 'Brevo email credentials are not configured.' }, 503);
+    }
+  } else if (!resendApiKey) {
     return jsonResponse({ error: 'Email provider credentials are not configured.' }, 503);
   }
 
@@ -191,26 +204,44 @@ Deno.serve(async (req: Request) => {
     const rendered = renderEmailTemplate(row.template_key, row.payload ?? {}, siteUrl);
 
     try {
-      const response = await fetch(resendEndpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey.trim()}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': row.idempotency_key,
-        },
-        body: JSON.stringify({
-          from: resendFromEmail,
-          to: [row.recipient_email],
-          subject: rendered.subject,
-          html: rendered.html,
-          text: rendered.text,
-          tags: [
-            { name: 'template', value: row.template_key },
-            { name: 'env', value: Deno.env.get('APP_ENV') ?? 'local' },
-          ],
-        }),
-        signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
-      });
+      const response = useBrevo
+        ? await fetch(DEFAULT_BREVO_URL, {
+            method: 'POST',
+            headers: {
+              'api-key': brevoApiKey!,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              sender: { name: brevoSenderName, email: brevoSenderEmail! },
+              to: [{ email: row.recipient_email }],
+              subject: rendered.subject,
+              htmlContent: rendered.html,
+              textContent: rendered.text,
+              tags: [row.template_key, Deno.env.get('APP_ENV') ?? 'local'],
+            }),
+            signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
+          })
+        : await fetch(resendEndpoint, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${resendApiKey!}`,
+              'Content-Type': 'application/json',
+              'Idempotency-Key': row.idempotency_key,
+            },
+            body: JSON.stringify({
+              from: resendFromEmail,
+              to: [row.recipient_email],
+              subject: rendered.subject,
+              html: rendered.html,
+              text: rendered.text,
+              tags: [
+                { name: 'template', value: row.template_key },
+                { name: 'env', value: Deno.env.get('APP_ENV') ?? 'local' },
+              ],
+            }),
+            signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
+          });
 
       const respText = await response.text();
       let providerId = '';
@@ -218,10 +249,12 @@ Deno.serve(async (req: Request) => {
         try {
           const parsed = JSON.parse(respText) as {
             id?: unknown;
+            messageId?: unknown;
             message?: unknown;
             name?: unknown;
           };
           if (typeof parsed.id === 'string') providerId = parsed.id;
+          else if (typeof parsed.messageId === 'string') providerId = parsed.messageId;
         } catch {
           // Ignore non-JSON bodies safely
         }
@@ -245,9 +278,11 @@ Deno.serve(async (req: Request) => {
         const permanent = response.ok ? false : isPermanentHttpStatus(response.status);
         const safeError = response.ok
           ? 'Email provider returned 2xx without message id.'
-          : response.status === 401 || response.status === 403
-            ? `Email provider authentication failed (HTTP ${response.status}).`
-            : `Email provider rejected request (HTTP ${response.status}).`;
+          : response.status === 401
+            ? 'Email provider authentication failed (HTTP 401).'
+            : response.status === 403
+              ? 'Email provider rejected sender/recipient policy (HTTP 403 — verify sender domain or allowed recipient).'
+              : `Email provider rejected request (HTTP ${response.status}).`;
 
         const { data: failResult } = await supabaseAdmin.rpc('mark_notification_failed', {
           p_id: row.id,
