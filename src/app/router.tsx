@@ -25,9 +25,6 @@ import { ProtectedRoute } from '@/features/auth/protected-route';
 const PublicHomePage = lazy(() =>
   import('@/features/public/public-home-page').then((m) => ({ default: m.PublicHomePage })),
 );
-const DesignSystemPage = lazy(() =>
-  import('@/features/public/design-system-page').then((m) => ({ default: m.DesignSystemPage })),
-);
 const LoginPage = lazy(() =>
   import('@/features/auth/login-page').then((m) => ({ default: m.LoginPage })),
 );
@@ -285,7 +282,6 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorFallback />,
     children: [
       { path: '/', element: withSuspense(<PublicHomePage />) },
-      { path: '/design-system', element: withSuspense(<DesignSystemPage />) },
       { path: '/apply-doctor', element: withSuspense(<DoctorApplicationPage />) },
       { path: '/auth', element: <Navigate to="/auth/login" replace /> },
       { path: '/auth/login', element: withSuspense(<LoginPage />) },

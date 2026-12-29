@@ -11,7 +11,6 @@ import { cn } from '@/lib/utils';
 const PUBLIC_NAV = [
   { label: 'Overview', to: '/' },
   { label: 'Apply as Doctor', to: '/apply-doctor' },
-  { label: 'Design System', to: '/design-system' },
 ];
 
 export function PublicLayout() {
@@ -183,8 +182,8 @@ export function PublicLayout() {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/design-system" className="hover:text-[#232A60]">
-                    Design System
+                  <Link to="/patient/appointments" className="hover:text-[#232A60]">
+                    Book Appointment
                   </Link>
                 </li>
               </ul>

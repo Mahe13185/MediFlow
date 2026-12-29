@@ -375,11 +375,11 @@ export function AdminDoctorApplicationsPage() {
               {!pendingDecision && !confirmProvision ? (
                 <div className="space-y-4 text-sm">
                   <dl className="grid gap-3 rounded-xl border border-border bg-background/70 p-4 sm:grid-cols-2">
-                    <div>
+                    <div className="sm:col-span-2">
                       <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                         Email
                       </dt>
-                      <dd className="break-all font-medium">{selected.applicant_email}</dd>
+                      <dd className="break-words font-medium">{selected.applicant_email}</dd>
                     </div>
                     <div>
                       <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
