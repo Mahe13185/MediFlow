@@ -40,6 +40,7 @@ All RPCs and Edge Functions return structured, predictable errors without leakin
 | `SLOT_UNAVAILABLE` | `409` — Slot booked concurrently, outside schedule, or blocked by leave/holiday |
 | `CUTOFF_PASSED` | `409` — Cancellation/reschedule window expired |
 | `INVALID_STATE_TRANSITION` | `409` — Action invalid for current status |
+| `IDEMPOTENCY_CONFLICT` | `409` — Same `idempotency_key` reused with different request parameters |
 | `DUPLICATE_APPLICATION` | `409` — Pending onboarding application already exists for email |
 | `FILE_INVALID` | `400` — Unsupported MIME, magic-byte mismatch, or exceeds 10 MB |
 | `RATE_LIMITED` | `429` — Too many requests |
@@ -53,7 +54,7 @@ All RPCs and Edge Functions return structured, predictable errors without leakin
 
 | Function | Allowed Roles | Purpose |
 | --- | --- | --- |
-| `get_available_slots(p_doctor_id uuid, p_from_date date, p_to_date date)` | `anon`, `patient`, `doctor`, `receptionist`, `admin` | Expands `doctor_schedules` in hospital timezone, subtracts `doctor_unavailability`, hospital holidays, past/lead-time slots, and active `appointments` (plus buffer). Returns `{ slot_start, slot_end }[]`. **No patient PII returned.** |
+| `get_available_slots(p_doctor_id uuid, p_from_date date, p_to_date date)` | `anon`, `patient`, `doctor`, `receptionist`, `admin` | Expands `doctor_schedules` in hospital timezone (`Asia/Kolkata` — `AS-01`), caps range at max 90 days (DoS guard), subtracts active `doctor_unavailability`, hospital holidays, past/lead-time slots, and active `appointments` (`blocked_range`). Returns `{ slot_start, slot_end }[]`. **No patient PII returned.** |
 | `get_alternative_slots(p_doctor_id uuid, p_target_start timestamptz, p_limit int default 5, p_include_same_dept boolean default true)` | `patient`, `receptionist`, `admin` | Returns nearest available slots with the same doctor, and optionally active doctors in the same department. |
 
 ### 2.2 Appointment Lifecycle
@@ -63,7 +64,7 @@ All RPCs and Edge Functions return structured, predictable errors without leakin
 | `book_appointment(p_doctor_id uuid, p_slot_start timestamptz, p_patient_id uuid default null, p_reason_for_visit text default null, p_idempotency_key text default null)` | `patient` (own, verified), `receptionist`, `admin` | Atomically reserves slot, sets status `confirmed`, writes `appointment_events`, queues confirmation + conditional 24h reminder in `notifications`, logs audit event. Returns appointment record + confirmation code. |
 | `reschedule_appointment(p_appointment_id uuid, p_new_slot_start timestamptz, p_new_doctor_id uuid default null, p_reason text default null, p_idempotency_key text default null)` | `patient` (own, within cutoff), `receptionist`, `admin` | Atomically marks old row `rescheduled`, creates new `confirmed` row linked via `rescheduled_from_id`, cancels old pending reminder, logs events on both rows, queues rescheduled email + new 24h reminder. |
 | `cancel_appointment(p_appointment_id uuid, p_reason text default null)` | `patient` (own, within cutoff), `receptionist`, `admin` | Atomically marks appointment `cancelled`, cancels pending reminder notifications, records `appointment_events` & `audit_logs`, queues cancellation email. |
-| `transition_appointment_status(p_appointment_id uuid, p_new_status text, p_reason text default null)` | `doctor` (own), `receptionist` (check-in), `admin` | Controlled operational status transition (`confirmed` → `checked_in` → `in_consultation` → `completed` / `no_show`). *(Enabled per client Q10.)* |
+| `transition_appointment_status(p_appointment_id uuid, p_new_status text, p_reason text default null)` | `doctor` (own), `receptionist`, `admin` | Enforces exact canonical transition table in [APPOINTMENT_WORKFLOW.md](file:///Users/mahendra/AI/MediFlow/docs/APPOINTMENT_WORKFLOW.md#L12-L55) (e.g., `confirmed → checked_in/no_show/completed`, `checked_in → in_consultation/completed/no_show`, `in_consultation → completed`). *(Optional pending Q10.)* |
 
 ### 2.3 Doctor & Patient Workflows
 
@@ -96,7 +97,7 @@ All endpoints validate requests with Zod and verify JWTs (except intentionally p
 | --- | --- | --- |
 | `POST /request-document-upload` | `patient` (own, verified), `doctor` (assigned), `admin` *(+ `receptionist` per Q12)* | Validates MIME allowlist, size ≤ 10 MB, and authorization; creates `documents` row (`pending`); returns short-lived signed upload URL + `document_id`. |
 | `POST /finalize-document-upload` | Uploader or `admin` | Verifies object exists in Storage, checks real byte size + file magic bytes, computes SHA-256, marks `verified`, logs audit event. |
-| `POST /get-document-download-url` | Authorized viewer | Verifies RBAC + doctor-patient relationship + `verified` status; logs `document.signed_url_issued`; returns 60–300 s signed URL. |
+| `POST /get-document-download-url` | Authorized viewer | Verifies RBAC + doctor-patient relationship + `verified` status; logs `document.signed_url_issued`; returns 60–120 s (max 300 s) signed URL. |
 
 ### 3.3 Help Desk & Notifications
 
@@ -112,12 +113,12 @@ All endpoints validate requests with Zod and verify JWTs (except intentionally p
 
 - `public_departments_view` — active departments (`id`, `name`, `slug`, `description`).
 - `public_doctors_view` — active doctors accepting bookings (excludes private email, phone, and internal deactivation metadata).
-- `helpdesk_patient_summary_view` — minimum-necessary patient identity & contact fields for lookup (excludes sensitive document links/contents).
+- `helpdesk_patient_summary_view` — **`WITH (security_invoker = true)`**; minimum-necessary patient identity & contact fields for lookup (excludes sensitive document links/contents).
 
 ---
 
 ## 5. Idempotency & Pagination Rules
 
-- **Mutation Idempotency:** `book_appointment` and `reschedule_appointment` accept an optional `p_idempotency_key` (UUID generated per booking attempt by the client) so double-clicks or flaky network retries return the original committed appointment instead of failing or duplicating.
+- **Mutation Idempotency (`ADR-13`):** `book_appointment` and `reschedule_appointment` accept an optional `p_idempotency_key` (UUID generated per attempt by client), uniquely scoped per **`(booked_by, idempotency_key)`** with a `request_fingerprint` check. Matching retries return the original committed appointment; mismatched parameters return `IDEMPOTENCY_CONFLICT` so keys can never leak another user's appointment.
 - **Pagination:** List queries use deterministic cursor or keyset pagination (`limit` max 100) sorted by indexed columns (`slot_start`, `created_at`).
 - **Rate Limits:** Public submission (`submit-doctor-application`) and Help Desk email endpoints enforce per-IP / per-user quotas to prevent abuse.

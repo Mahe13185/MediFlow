@@ -86,7 +86,7 @@ Links 1:1 with `auth.users`. Holds trusted application role and basic account st
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
 - **Indexes:** Unique index on `lower(email)`, index on `(role, is_active)`.
-- **Security Note:** Users may **never** update their own `role`, `is_active`, or `email_verified_at`.
+- **Security Note:** Source of truth for email verification is `auth.users.email_confirmed_at`; `profiles.email_verified_at` is a read-only server-maintained mirror. Enforce **both** column-level `UPDATE` grants (`GRANT UPDATE (full_name, phone)`) **and** a `BEFORE UPDATE` trigger blocking changes to `role`, `is_active`, `email`, and `email_verified_at`. Auth `AFTER INSERT` trigger unconditionally sets `role = 'patient'`, ignoring `raw_user_meta_data`.
 
 ### 3.2 `patients`
 Stores patient-specific profile and internal identifier. **Fields marked *(Provisional)* require client confirmation before Phase 3 migration.**
@@ -163,12 +163,12 @@ Active and deactivated hospital doctors. Every doctor row originates from either
 | `id` | `uuid` | PK, DEFAULT `gen_random_uuid()` |
 | `profile_id` | `uuid` | UNIQUE, NOT NULL, FK → `profiles(id)` ON DELETE RESTRICT |
 | `department_id` | `uuid` | NOT NULL, FK → `departments(id)` ON DELETE RESTRICT |
-| `doctor_code` | `text` | UNIQUE, NOT NULL (e.g., `DR-0042`) |
+| `doctor_code` | `text` | UNIQUE, NOT NULL (e.g., `DR-0042` — *example format provisional*) |
 | `specialty` | `text` | NOT NULL |
 | `qualifications` | `text` | NOT NULL |
 | `license_number` | `text` | UNIQUE, NOT NULL |
 | `bio` | `text` | Nullable |
-| `consultation_duration_minutes` | `integer` | NOT NULL DEFAULT `20`, `CHECK (consultation_duration_minutes BETWEEN 5 AND 180)` |
+| `consultation_duration_minutes` | `integer` | NOT NULL DEFAULT `20` *(proposed default; confirm per Q6)*, `CHECK (consultation_duration_minutes BETWEEN 5 AND 180)` |
 | `buffer_minutes` | `integer` | NOT NULL DEFAULT `0`, `CHECK (buffer_minutes BETWEEN 0 AND 60)` |
 | `status` | `text` | NOT NULL DEFAULT `'active'`, `CHECK (status IN ('active','deactivated'))` |
 | `accepts_bookings` | `boolean` | NOT NULL DEFAULT `true` |
@@ -198,7 +198,7 @@ Recurring weekly availability windows in the hospital's local timezone (`Asia/Ko
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
-- **Overlap Protection:** Trigger or `EXCLUDE USING gist` on active windows with matching `doctor_id` + `day_of_week` and overlapping `int4range` minutes (within overlapping effective dates) so a doctor cannot have conflicting recurring windows.
+- **Overlap Protection:** Enforce non-overlapping active recurring windows with `btree_gist` over `(doctor_id, day_of_week, daterange(effective_from, COALESCE(effective_until, 'infinity'::date), '[]'), int4range(EXTRACT(EPOCH FROM start_time)::int, EXTRACT(EPOCH FROM end_time)::int, '[)')) WHERE (is_active = true)`. Never hard-delete historical windows; deactivate with `is_active = false` or set `effective_until`.
 - **Indexes:** Index on `(doctor_id, day_of_week, is_active)`.
 
 ### 3.7 `doctor_unavailability`
@@ -213,6 +213,7 @@ Covers doctor leave, conferences, emergency blocks, and hospital-wide holidays (
 | `type` | `text` | NOT NULL, `CHECK (type IN ('leave','holiday','blocked','emergency'))` |
 | `reason` | `text` | Nullable (internal visibility; public UI shows generic "Unavailable") |
 | `created_by` | `uuid` | NOT NULL, FK → `profiles(id)` |
+| `cancelled_at` | `timestamptz` | Nullable *(soft-cancel leave/holiday instead of hard-deleting to preserve history)* |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
 - **Indexes:** GiST index on `(doctor_id, tstzrange(starts_at, ends_at, '[)'))` and partial index for hospital holidays (`WHERE doctor_id IS NULL`).
@@ -223,24 +224,28 @@ Central scheduling table with **database-level double-booking protection**.
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK, DEFAULT `gen_random_uuid()` |
-| `appointment_code` | `text` | UNIQUE, NOT NULL (e.g., `APT-2026-000841`) |
+| `appointment_code` | `text` | UNIQUE, NOT NULL (e.g., `APT-2026-000841` — *example format provisional*) |
 | `patient_id` | `uuid` | NOT NULL, FK → `patients(id)` ON DELETE RESTRICT |
 | `doctor_id` | `uuid` | NOT NULL, FK → `doctors(id)` ON DELETE RESTRICT |
 | `department_id` | `uuid` | NOT NULL, FK → `departments(id)` (snapshot at booking time) |
 | `slot_start` | `timestamptz` | NOT NULL |
 | `slot_end` | `timestamptz` | NOT NULL, `CHECK (slot_end > slot_start)` |
-| `status` | `text` | NOT NULL DEFAULT `'confirmed'`, `CHECK (status IN ('confirmed','checked_in','in_consultation','completed','cancelled','no_show','rescheduled'))` |
+| `buffer_minutes_snapshot` | `integer` | NOT NULL DEFAULT `0`, `CHECK (buffer_minutes_snapshot BETWEEN 0 AND 60)` *(provisional pending Q6 — ADR-10)* |
+| `blocked_range` | `tstzrange` | Generated stored column `tstzrange(slot_start, slot_end + make_interval(mins => buffer_minutes_snapshot), '[)')` *(used by exclusion constraint if buffers enabled)* |
+| `status` | `text` | NOT NULL DEFAULT `'confirmed'`, `CHECK (status IN ('confirmed','checked_in','in_consultation','completed','cancelled','no_show','rescheduled'))` *(operational states conditional on Q10)* |
 | `booking_source` | `text` | NOT NULL, `CHECK (booking_source IN ('patient_portal','helpdesk','admin'))` |
 | `reason_for_visit` | `text` | Nullable *(brief non-sensitive booking note)* |
 | `booked_by` | `uuid` | NOT NULL, FK → `profiles(id)` |
 | `rescheduled_from_id` | `uuid` | Nullable UNIQUE FK → `appointments(id)` |
 | `rescheduled_to_id` | `uuid` | Nullable UNIQUE FK → `appointments(id)` |
-| `requires_reassignment` | `boolean` | NOT NULL DEFAULT `false` *(set when doctor is deactivated or leave conflicts)* |
+| `requires_reassignment` | `boolean` | NOT NULL DEFAULT `false` *(set when doctor is deactivated, schedule shrinks, or leave/holiday conflicts)* |
+| `reassignment_resolved_at` | `timestamptz` | Nullable *(set when rescheduled/cancelled to clear active reassignment queue while preserving flag history)* |
 | `cancelled_at` | `timestamptz` | Nullable |
 | `cancelled_by` | `uuid` | Nullable FK → `profiles(id)` |
 | `cancelled_by_role` | `text` | Nullable |
 | `cancellation_reason` | `text` | Nullable |
-| `idempotency_key` | `text` | UNIQUE, Nullable *(prevents duplicate booking on network retry)* |
+| `idempotency_key` | `text` | Nullable *(uniquely scoped per `(booked_by, idempotency_key)` — ADR-13)* |
+| `request_fingerprint` | `text` | Nullable *(SHA-256 of canonical `doctor_id|patient_id|slot_start` to detect mismatched key reuse)* |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 | `updated_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
@@ -253,14 +258,20 @@ ALTER TABLE appointments
   ADD CONSTRAINT no_overlapping_doctor_appointments
   EXCLUDE USING gist (
     doctor_id WITH =,
-    tstzrange(slot_start, slot_end, '[)') WITH &&
+    blocked_range WITH &&   -- equals tstzrange(slot_start, slot_end + buffer_minutes_snapshot, '[)')
   )
   WHERE (status IN ('confirmed', 'checked_in', 'in_consultation'));
 ```
 
-- **Why this works:** Even if 50 users send simultaneous booking requests for the exact same doctor and overlapping window, PostgreSQL enforces the GiST exclusion index atomically at commit time. Exactly one transaction succeeds; the remaining 49 fail cleanly with SQLSTATE `23P01` (`exclusion_violation`), which the RPC maps to a structured `SLOT_UNAVAILABLE` response + alternative slot suggestions.
-- **Buffer time handling:** Inside the booking RPC, if `doctors.buffer_minutes > 0`, availability checks expand the checked range by `buffer_minutes` while holding a `SELECT ... FOR UPDATE` row lock on the `doctors` row (serializing concurrent bookings per doctor cleanly without blocking other doctors).
-- **Preventing duplicate patient bookings:** An optional secondary check/exclusion constraint prevents the *same patient* from double-booking overlapping confirmed appointments:
+- **Why this works:** Even if 50 users send simultaneous booking or rescheduling requests for the exact same doctor and overlapping window (including any snapshotted consultation buffer per `ADR-10`), PostgreSQL enforces the GiST exclusion index atomically at commit time. Exactly one transaction succeeds; the remaining 49 fail cleanly with SQLSTATE `23P01` (`exclusion_violation`), mapped to `SLOT_UNAVAILABLE` + alternative slot suggestions.
+- **Scoped Idempotency Index (`ADR-13`):**
+  ```sql
+  CREATE UNIQUE INDEX appointments_booked_by_idempotency_idx
+    ON appointments (booked_by, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
+  ```
+- **Patient self-overlap constraint *(Provisional — depends on Q3 & Q20)*:**
+  If single-patient-per-account is confirmed and patients may not hold overlapping visits, enforce:
   ```sql
   ALTER TABLE appointments
     ADD CONSTRAINT no_overlapping_patient_appointments
@@ -270,11 +281,12 @@ ALTER TABLE appointments
     )
     WHERE (status IN ('confirmed', 'checked_in', 'in_consultation'));
   ```
+  *(Note: revisit/remove if family/dependent bookings share one `patient_id` or concurrent diagnostics are required.)*
 - **Indexes:**
   - `(doctor_id, slot_start)` WHERE `status IN ('confirmed','checked_in','in_consultation')`
   - `(patient_id, slot_start DESC)`
   - `(status, slot_start)`
-  - `(requires_reassignment)` WHERE `requires_reassignment = true`
+  - `(requires_reassignment)` WHERE `requires_reassignment = true AND reassignment_resolved_at IS NULL`
 
 ### 3.9 `appointment_events`
 Append-only lifecycle ledger preserving full appointment history.
@@ -283,7 +295,7 @@ Append-only lifecycle ledger preserving full appointment history.
 | --- | --- | --- |
 | `id` | `uuid` | PK, DEFAULT `gen_random_uuid()` |
 | `appointment_id` | `uuid` | NOT NULL, FK → `appointments(id)` ON DELETE RESTRICT |
-| `event_type` | `text` | NOT NULL (`created`, `confirmed`, `rescheduled`, `cancelled`, `checked_in`, `in_consultation`, `completed`, `no_show`, `reassignment_flagged`, `reassigned`, `note_added`) |
+| `event_type` | `text` | NOT NULL (`confirmed`, `rescheduled`, `cancelled`, `checked_in`, `in_consultation`, `completed`, `no_show`, `reassignment_flagged`, `reassignment_resolved`, `note_added`) |
 | `from_status` | `text` | Nullable |
 | `to_status` | `text` | Nullable |
 | `actor_id` | `uuid` | NOT NULL, FK → `profiles(id)` |
@@ -372,9 +384,12 @@ Transactional outbox & delivery ledger for emails (confirmations, 24h reminders,
 | `next_attempt_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 | `status` | `text` | NOT NULL DEFAULT `'pending'`, `CHECK (status IN ('pending','processing','sent','delivered','bounced','failed','cancelled'))` |
 | `attempt_count` | `integer` | NOT NULL DEFAULT `0` |
-| `max_attempts` | `integer` | NOT NULL DEFAULT `5` |
+| `max_attempts` | `integer` | NOT NULL DEFAULT `5` *(proposed default)* |
 | `provider_message_id` | `text` | Nullable (Resend ID) |
+| `last_webhook_event_id` | `text` | Nullable *(deduplicates replayed webhooks)* |
+| `last_provider_event_at` | `timestamptz` | Nullable *(prevents out-of-order webhook regression — ADR-14)* |
 | `last_error` | `text` | Nullable |
+| `lock_token` | `uuid` | Nullable *(fencing token assigned per claim — ADR-14)* |
 | `locked_at` | `timestamptz` | Nullable |
 | `sent_at` | `timestamptz` | Nullable |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
@@ -401,17 +416,24 @@ Append-only security & administrative audit trail.
 | `user_agent` | `text` | Nullable |
 | `created_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
-- **Immutability:** Revoke `UPDATE`, `DELETE`, `TRUNCATE` from `anon`, `authenticated`, and standard app roles; no RLS `UPDATE`/`DELETE` policies exist.
+- **Immutability:** Revoke `UPDATE`, `DELETE`, `TRUNCATE` from `anon`, `authenticated`, and standard app roles; no RLS `UPDATE`/`DELETE` policies exist; attach a `BEFORE UPDATE OR DELETE` trigger raising an exception as defense-in-depth (`ADR-12`). Same immutability applies to `appointment_events`.
 - **Indexes:** `(created_at DESC)`, `(entity_type, entity_id)`, `(actor_id, created_at DESC)`, `(action, created_at DESC)`.
 
 ---
 
-## 4. Transaction Boundaries
+## 4. Transaction Boundaries & Global Lock Hierarchy
+
+To prevent deadlocks across concurrent booking, rescheduling, cancellation, and deactivation transactions (`ADR-02`), every mutating RPC **must** acquire locks in this strict global order:
+
+1. **`doctors`** rows (sorted by `id ASC` when locking two doctors).
+2. **`appointments`** rows (sorted by `id ASC`).
+3. **`notifications`** rows (last).
 
 | Workflow | Atomic Transaction Contents |
 | --- | --- |
-| **Book Appointment** | Lock `doctors` row (`FOR UPDATE`) → validate doctor active & accepting bookings → validate patient exists & email verified → validate schedule window & no unavailability/holiday → insert `appointments` (`confirmed`) → insert `appointment_events` (`created` & `confirmed`) → insert confirmation + conditional 24h reminder rows in `notifications` → insert `audit_logs`. |
-| **Reschedule Appointment** | Lock old appointment + target `doctors` row → validate ownership/role & cutoff window → validate new slot → update old row to `rescheduled` → insert new `confirmed` row linked via `rescheduled_from_id` → link old `rescheduled_to_id` → cancel old pending reminder notifications → insert `appointment_events` on both → queue rescheduled email + new 24h reminder → insert `audit_logs`. |
-| **Cancel Appointment** | Lock appointment row → validate ownership/role & allowed status → update status to `cancelled` + actor/reason/timestamp → cancel all `pending` reminder notifications for this appointment → insert `appointment_events` → queue cancellation email → insert `audit_logs`. |
-| **Deactivate Doctor** | Lock `doctors` row → set `status = 'deactivated'`, `accepts_bookings = false`, `deactivated_at`, `deactivated_by`, `deactivation_reason` → flag all future `confirmed` appointments with `requires_reassignment = true` + append `reassignment_flagged` event → insert `audit_logs` → *(Edge Function disables login if requested and notifies Admin/Help Desk)*. |
+| **Book Appointment** | Lock target `doctors` row (`FOR UPDATE`) → validate doctor active & accepting bookings → validate patient exists & `auth.users.email_confirmed_at IS NOT NULL` → check scoped `(booked_by, idempotency_key)` + `request_fingerprint` → validate schedule window (in hospital TZ) & no unavailability/holiday → insert `appointments` (`confirmed`, `blocked_range`) → insert `appointment_events` (`confirmed`) → insert confirmation + conditional 24h reminder rows in `notifications` → insert `audit_logs`. |
+| **Reschedule Appointment** | Fetch `old.doctor_id` (unlocked read) → lock `old.doctor_id` and `target_doctor_id` in **`id ASC`** order → lock old `appointments` row → re-verify `old.doctor_id` unchanged (retry/fail cleanly if changed) → validate ownership/role & cutoff *(waive cutoff if `requires_reassignment = true`)* → validate **target** doctor is active & accepting bookings *(old doctor MAY be deactivated)* → validate new slot → update old row to `rescheduled` first (frees old slot inside tx) + set `reassignment_resolved_at = now()` if flagged → insert new `confirmed` row linked via `rescheduled_from_id` → link old `rescheduled_to_id` → cancel old pending reminder notifications → insert `appointment_events` on both rows (`rescheduled` / `confirmed`, plus `reassignment_resolved` if applicable) → queue rescheduled email + new 24h reminder → insert `audit_logs`. |
+| **Cancel Appointment** | Fetch `old.doctor_id` → lock `doctors` row then `appointments` row → validate ownership/role, cutoff *(waive cutoff if `requires_reassignment = true`)*, and allowed status → update status to `cancelled` + actor/reason/timestamp + `reassignment_resolved_at` if flagged → cancel all `pending` reminder notifications for this appointment → insert `appointment_events` (`cancelled`) → queue cancellation email → insert `audit_logs`. |
+| **Deactivate Doctor** | Lock `doctors` row → set `status = 'deactivated'`, `accepts_bookings = false`, `deactivated_at`, `deactivated_by`, `deactivation_reason` → lock & flag all future `confirmed` appointments with `requires_reassignment = true` + append `reassignment_flagged` event → insert `audit_logs` → *(Edge Function bans Auth user if requested and queues Admin/Help Desk impact alert)*. |
+| **Add Leave / Holiday** | If doctor-specific, lock `doctors` row; if hospital-wide (`doctor_id IS NULL`), lock overlapping `doctors` rows in `id ASC` order → insert `doctor_unavailability` → flag overlapping future `confirmed` appointments with `requires_reassignment = true` + append `reassignment_flagged` event → insert `audit_logs`. |
 | **Approve Doctor Application** | Lock `doctor_applications` row → verify `status IN ('pending','under_review')` → link newly created Auth user/profile → insert `doctors` row → mark application `approved` with `created_doctor_id` → queue welcome/onboarding email → insert `audit_logs`. |

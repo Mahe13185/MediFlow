@@ -6,7 +6,9 @@
 
 ---
 
-## 2. Appointment State Machine
+## 2. Appointment State Machine (Single Source of Truth)
+
+All status transitions in `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`, and `USER_ROLES_AND_PERMISSIONS.md` must conform to this exact transition table.
 
 ```mermaid
 stateDiagram-v2
@@ -15,18 +17,39 @@ stateDiagram-v2
     confirmed --> cancelled : cancel_appointment()
     confirmed --> checked_in : check-in [optional Q10]
     confirmed --> no_show : missed visit [optional Q10]
-    checked_in --> in_consultation : start visit [optional Q10]
-    in_consultation --> completed : finish visit [optional Q10]
     confirmed --> completed : direct completion [if check-in disabled]
+    checked_in --> in_consultation : start visit [optional Q10]
+    checked_in --> completed : finish visit [if in_consultation skipped]
+    checked_in --> cancelled : patient leaves before consult [staff/admin]
+    checked_in --> no_show : left without notice [staff/admin]
+    in_consultation --> completed : finish visit [optional Q10]
     rescheduled --> [*]
     cancelled --> [*]
     completed --> [*]
     no_show --> [*]
 ```
 
+### Canonical Transition & Authorization Table
+
+| From Status | To Status | Trigger / RPC | Allowed Roles | Conditional? |
+| --- | --- | --- | --- | --- |
+| *(none)* | `confirmed` | `book_appointment` | `patient` (own, verified), `receptionist`, `admin` | Confirmed rule |
+| `confirmed` | `rescheduled` | `reschedule_appointment` | `patient` (own, within cutoff or flagged), `receptionist`, `admin` | `AS-08` |
+| `confirmed` | `cancelled` | `cancel_appointment` | `patient` (own, within cutoff or flagged), `receptionist`, `admin` | Confirmed rule *(doctors cannot cancel directly — Q21)* |
+| `confirmed` | `checked_in` | `transition_appointment_status` | `receptionist`, `admin` | Optional (Q10) |
+| `confirmed` | `no_show` | `transition_appointment_status` | `doctor` (own), `receptionist`, `admin` | Optional (Q10) |
+| `confirmed` | `completed` | `transition_appointment_status` | `doctor` (own), `admin` *(when check-in disabled)* | Optional (Q10) |
+| `checked_in` | `in_consultation` | `transition_appointment_status` | `doctor` (own), `admin` | Optional (Q10) |
+| `checked_in` | `completed` | `transition_appointment_status` | `doctor` (own), `admin` | Optional (Q10) |
+| `checked_in` | `cancelled` | `cancel_appointment` | `receptionist`, `admin` *(requires reason)* | Optional (Q10) |
+| `checked_in` | `no_show` | `transition_appointment_status` | `receptionist`, `admin` *(requires reason)* | Optional (Q10) |
+| `in_consultation` | `completed` | `transition_appointment_status` | `doctor` (own), `admin` | Optional (Q10) |
+
+*(Note: Terminal-state error corrections—e.g., accidental `no_show`—are restricted to a future audited Admin override if requested; never silently mutated.)*
+
 | Status | Terminal? | Blocks Doctor Slot? | Receives 24h Reminder? |
 | --- | :---: | :---: | :---: |
-| `confirmed` | No | **Yes** | **Yes** (if start > 24h from booking) |
+| `confirmed` | No | **Yes** | **Yes** (if start > 24h from booking — `AS-06`) |
 | `checked_in` *(Q10)* | No | **Yes** | No |
 | `in_consultation` *(Q10)* | No | **Yes** | No |
 | `completed` | Yes | No | No |
@@ -75,17 +98,17 @@ sequenceDiagram
 
 1. Two patients click **10:00 AM** with Dr. Sharma at the same instant.
 2. Both reach `book_appointment(...)`.
-3. `SELECT ... FROM doctors WHERE id = p_doctor_id FOR UPDATE` serializes the two transactions for Dr. Sharma only (other doctors are unaffected).
-4. Transaction A validates availability, inserts the `confirmed` row, queues emails, and commits.
+3. Following the **global lock hierarchy** (`ADR-02`: `doctors` sorted by `id ASC` → `appointments` sorted by `id ASC` → `notifications`), `SELECT ... FROM doctors WHERE id = p_doctor_id FOR UPDATE` serializes the two transactions for Dr. Sharma only (other doctors are unaffected).
+4. Transaction A checks scoped `(booked_by, idempotency_key)` + `request_fingerprint` (`ADR-13`), validates availability, inserts the `confirmed` row (including `blocked_range`), appends `appointment_events` (`confirmed`), queues emails, and commits.
 5. Transaction B acquires the lock, detects the conflict (or hits the `btree_gist` exclusion constraint `23P01` as a belt-and-suspenders safeguard), rolls back cleanly with **zero orphaned rows or emails**, and calls `get_alternative_slots(...)` to return `SLOT_UNAVAILABLE` with nearest open alternatives.
 
 ### Slot Validation Rules
 
-- Slot must start in the future and satisfy hospital `min_booking_lead_time` (e.g., 60 min — configurable once confirmed).
-- Slot must not exceed `max_booking_horizon` (e.g., 60 days — configurable once confirmed).
-- Slot must align strictly to the doctor's active `doctor_schedules` window and `slot_duration_minutes` (prevents arbitrary malformed timestamps like `10:07:23`).
-- Slot (plus `buffer_minutes` if > 0) must not overlap any `doctor_unavailability` row (`doctor_id = target` OR `doctor_id IS NULL` for hospital holiday) or any blocking `appointments` row.
-- Patient must not have an overlapping active `confirmed` appointment.
+- Slot must start in the future and satisfy hospital `min_booking_lead_time` (e.g., 60 min — *provisional pending Q7*).
+- Slot must not exceed `max_booking_horizon` (e.g., 60 days — *provisional pending Q7*).
+- Slot must align strictly to the doctor's active `doctor_schedules` window and `slot_duration_minutes`, evaluated in the **hospital timezone (`Asia/Kolkata`, `AS-01`)** via `AT TIME ZONE` — never the database server's default timezone.
+- Slot (plus snapshotted `buffer_minutes_snapshot` if > 0 — `ADR-10`) must not overlap any active `doctor_unavailability` row (`cancelled_at IS NULL`, `doctor_id = target` OR `doctor_id IS NULL` for hospital holiday) or any blocking `appointments` row.
+- *Provisional (depends on Q3 & Q20):* Patient must not have an overlapping active `confirmed` appointment (`no_overlapping_patient_appointments`).
 
 ---
 
@@ -93,10 +116,10 @@ sequenceDiagram
 
 1. Caller invokes `cancel_appointment(appointment_id, reason)`.
 2. Inside one transaction:
-   - Lock the appointment row `FOR UPDATE`.
-   - Verify caller is owning patient (within cancellation cutoff window), `receptionist`, or `admin`.
-   - Verify current status is `confirmed` (staff/admin may handle edge cases if permitted).
-   - Set `status = 'cancelled'`, `cancelled_at = now()`, `cancelled_by = auth.uid()`, `cancelled_by_role`, `cancellation_reason`.
+   - Fetch `old.doctor_id`, lock `doctors` row first, then lock `appointments` row `FOR UPDATE` (consistent global lock order — `ADR-02`).
+   - Verify caller is owning patient (within cancellation cutoff window — **waived if `requires_reassignment = true`**), `receptionist`, or `admin`. *(Doctors may not cancel directly; pending Q21.)*
+   - Verify current status is `confirmed` (or `checked_in` for `receptionist`/`admin` with required reason).
+   - Set `status = 'cancelled'`, `cancelled_at = now()`, `cancelled_by = auth.uid()`, `cancelled_by_role`, `cancellation_reason`, and `reassignment_resolved_at = now()` if previously flagged.
    - **Suppress reminders:** Update `notifications` rows where `appointment_id = target AND status = 'pending' AND template_key LIKE '%reminder%'` to `status = 'cancelled'`.
    - Append `appointment_events` (`cancelled`).
    - Enqueue `appointment_cancelled` confirmation email in `notifications`.
@@ -107,18 +130,19 @@ sequenceDiagram
 
 ## 5. Rescheduling Workflow (History-Preserving)
 
-MediFlow **never overwrites** `slot_start` / `slot_end` on an existing appointment row (ADR-05).
+MediFlow **never overwrites** `slot_start` / `slot_end` on an existing appointment row (`ADR-05`).
 
 1. Caller invokes `reschedule_appointment(old_appointment_id, new_slot_start, new_doctor_id?, reason?, idempotency_key?)`.
 2. Inside one transaction:
-   - Lock old appointment row + target doctor row(s) in deterministic UUID order (prevents deadlocks!).
-   - Verify caller role/ownership and cutoff window (policy pending Q8).
-   - Validate target doctor is active & accepting bookings, and new slot passes all booking rules.
-   - Mark old appointment `status = 'rescheduled'` (frees old slot immediately).
+   - Fetch `old.doctor_id` (unlocked read), lock **both** `old.doctor_id` and `target_doctor_id` in **`id ASC` order**, then lock the old `appointments` row (prevents `appt → doctor` vs. `doctor → appt` deadlock with `deactivate_doctor`!). Re-verify `old.doctor_id` has not changed under the lock.
+   - Verify caller role/ownership and cutoff window (**waived when `requires_reassignment = true`**; reschedule hop limit pending Q8).
+   - Validate the **target (new)** doctor is `active` & `accepts_bookings = true` — **do NOT reject if the *old* doctor is `deactivated`**, so patients and Help Desk can move off deactivated doctors!
+   - Validate new slot passes all booking rules (including buffer snapshot `ADR-10`).
+   - **Update old appointment to `status = 'rescheduled'` FIRST** (frees old slot inside the transaction so overlapping self-reschedules like `10:00–10:20 → 10:10–10:30` succeed cleanly!). Set `reassignment_resolved_at = now()` if previously flagged.
    - Insert new appointment with `status = 'confirmed'`, `rescheduled_from_id = old.id`.
    - Update old appointment `rescheduled_to_id = new.id`.
    - Cancel pending reminder notifications belonging to the **old** appointment.
-   - Insert `appointment_events` on **both** old (`rescheduled`) and new (`created`, `confirmed`).
+   - Insert `appointment_events` on old (`rescheduled`) and new (`confirmed`, plus `reassignment_resolved` if applicable).
    - Enqueue `appointment_rescheduled` email (showing old → new time) + conditional 24h reminder for the **new** appointment.
    - Append `audit_logs`.
 3. If the new slot fails validation or conflicts concurrently, the **entire transaction rolls back** — the patient keeps their original `confirmed` appointment safely intact!
@@ -140,15 +164,19 @@ Ranking heuristic:
 
 ---
 
-## 7. Doctor Deactivation & Leave Impact Handling
+## 7. Doctor Deactivation, Leave, Holiday & Schedule Change Impact Handling
 
 - **Deactivation (`deactivate_doctor`):**
   1. Immediately sets `status = 'deactivated'`, `accepts_bookings = false`, records `deactivated_at`, `deactivated_by`, `deactivation_reason`.
-  2. Any in-flight or new booking attempt fails immediately with `DOCTOR_UNAVAILABLE`.
+  2. Any in-flight or new booking attempt targeting this doctor fails immediately with `DOCTOR_UNAVAILABLE`.
   3. Existing future `confirmed` appointments are **never deleted or silently cancelled**. They are updated with `requires_reassignment = true` and given a `reassignment_flagged` event.
-  4. An Admin/Help Desk summary alert lists all impacted appointments so staff can contact patients, offer alternatives (different doctor in same department or refund/cancel policy), reschedule, or cancel with proper email notice.
-- **Unavailability / Leave Added (`doctor_unavailability`):**
-  1. New overlapping bookings are immediately blocked.
-  2. Existing future `confirmed` appointments intersecting the leave window are flagged `requires_reassignment = true` so Help Desk resolves them proactively.
+  4. Patients and Help Desk can immediately **reschedule off the deactivated doctor** (cutoff waived) or cancel; the new linked appointment clears the active reassignment queue while preserving `requires_reassignment = true` + `reassignment_resolved_at` on the superseded row for audit history.
+  5. An Admin/Help Desk summary alert lists all impacted appointments.
+- **Unavailability / Leave / Hospital Holiday Added (`doctor_unavailability`):**
+  1. New overlapping bookings are immediately blocked (`doctor_id = target` **or** `doctor_id IS NULL` for hospital-wide holidays).
+  2. Existing future `confirmed` appointments intersecting the leave window — **or across all doctors for a hospital-wide holiday** — are flagged `requires_reassignment = true` with `reassignment_flagged` events.
+  3. Historical leave/holiday records are soft-cancelled (`cancelled_at`), never hard-deleted.
+- **Recurring Schedule Edited or Deactivated (`doctor_schedules`):**
+  1. Shrinking or deactivating a recurring window must **never** delete existing `confirmed` appointments. Per Q19, future conflicting appointments are either blocked from change or flagged `requires_reassignment = true`.
 
-*(Note: Auto-cancellation vs manual Help Desk reassignment is pending final confirmation in Client Question Q9.)*
+*(Note: Auto-cancellation vs. manual Help Desk reassignment is pending final confirmation in Client Question Q9; reactivation of deactivated doctors is pending Q19.)*

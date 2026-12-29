@@ -39,7 +39,7 @@ flowchart LR
 | `helpdesk_outreach` | `send-helpdesk-email` | `now()` | Patient | Linked to `support_ticket_messages` |
 | `doctor_deactivated_impact_alert` | `deactivate_doctor` (when > 0 future appts) | `now()` | Admin / Help Desk inbox | — |
 
-*(Email verification & password reset emails are managed directly by Supabase Auth configured to use Resend SMTP for consistent branding and deliverability.)*
+*(Email verification & password reset emails are managed directly by Supabase Auth configured to use Resend SMTP — recommended provider `ADR-11` — for consistent branding and deliverability; note that Auth SMTP delivery logs are monitored separately from the `notifications` outbox table.)*
 
 ---
 
@@ -53,15 +53,18 @@ flowchart LR
 | Cancelled 24h 01m before slot (race with worker) | Worker re-checks `appointments.status` inside DB query right before calling Resend; aborts send and marks `cancelled`. |
 | Rescheduled from Tue → Thu | Old Tue reminder marked `cancelled`; rescheduled email sent immediately; new Thu reminder queued for `Thu slot_start - 24h`. |
 | Patient email bounced earlier | Bounce recorded via webhook on `notifications`; surfaced to Help Desk/Admin UI so staff can reach patient by phone. |
-| Worker crash mid-batch | Stale `processing` rows older than 5 minutes (`locked_at < now() - interval '5 min'`) are safely reclaimed on the next cron tick. |
+| Worker crash mid-batch | Each claim assigns a **`lock_token uuid`** (fencing token — `ADR-14`). Stale `processing` rows older than 5 minutes (`locked_at < now() - interval '5 min'`) are safely reclaimed with a new `lock_token`; late writes from the old worker fail the `WHERE id = $1 AND lock_token = $2` guard cleanly. Keep batch size small (10–25 rows) with short HTTP timeouts (10 s). |
+| Patient updated email before `T-24h` | For `appointment_reminder_24h`, worker reads the current verified email from `auth.users`/`profiles` at send time (recording the sent address back into `recipient_email` as the audit snapshot). |
+| Out-of-order / replayed Resend webhook | Webhook verifies HMAC signature, deduplicates via `last_webhook_event_id`, and updates status **monotonically** (`ADR-14`): `delivered`/`bounced` are never overwritten by a delayed worker write of `sent` (worker only updates `WHERE status = 'processing'`). |
+| Resend `Idempotency-Key` window expiry | Provider idempotency keys expire after a bounded window (e.g., 24 h). Worker records `provider_message_id` immediately on 2xx response and only retries ambiguous network timeouts inside the safe window; older ambiguous rows are flagged for Admin review rather than blindly re-sent. |
 
 ---
 
-## 5. Retry Policy & Dead-Letter Visibility
+## 5. Retry Policy & Dead-Letter Visibility *(Proposed Engineering Defaults)*
 
 - On transient failure (HTTP `429`, `5xx`, network timeout):
   - Increment `attempt_count`.
-  - Apply exponential backoff: `2m → 10m → 30m → 2h → 6h` (`max_attempts = 5`).
+  - Apply exponential backoff: `2m → 10m → 30m → 2h → 6h` (`max_attempts = 5` — *proposed default `AS-14`*).
   - Keep `status = 'pending'`, record sanitized `last_error`.
 - On permanent failure (invalid address `4xx`, or `attempt_count >= max_attempts`):
   - Mark `status = 'failed'`.
@@ -76,4 +79,4 @@ flowchart LR
 - DNS records configured and verified: **SPF**, **DKIM**, and **DMARC**.
 - Resend webhook endpoint protected by HMAC signature verification.
 - Separate Resend API key & test recipients in Staging so synthetic tests never email real patients.
-- Cron trigger uses a Vault-stored secret header verified with constant-time comparison in `dispatch-notifications`.
+- Cron trigger uses a Vault-stored secret header verified with constant-time comparison (`crypto.timingSafeEqual` / SHA-256) in `dispatch-notifications`. Only `dispatch-notifications` and `webhooks/resend` deploy with `--no-verify-jwt`; all other Edge Functions enforce JWT verification.

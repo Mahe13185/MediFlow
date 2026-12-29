@@ -11,7 +11,7 @@ MediFlow processes **sensitive personal and health data (PHI)**. Security is tre
 | Threat | Impact | Mitigation |
 | --- | --- | --- |
 | **Broken Object Level Authorization (IDOR)** — Patient A queries Patient B's appointments or documents | Critical PHI breach | RLS enabled + forced on all `public` tables; `auth.uid()` ownership checks; UUID PKs; Edge Function verification before signing storage URLs. |
-| **Privilege Escalation** — User alters role via client payload or JWT `user_metadata` | Full compromise | Role stored in `profiles.role`; `user_metadata` never trusted; column/trigger protection blocks self-updates to `role`/`is_active`/`email_verified_at`. |
+| **Privilege Escalation** — User alters role via client payload, `PATCH /profiles`, or JWT `user_metadata` | Full compromise | Role stored in `profiles.role`; `user_metadata` never trusted; signup trigger forces `role = 'patient'`; **both** column-level `UPDATE` grants **and** `BEFORE UPDATE` trigger block self-updates to `role`/`is_active`/`email`/`email_verified_at` (`ADR-07`). |
 | **Race-condition Double Booking** | Operational failure & patient harm | PostgreSQL `btree_gist` exclusion constraint + `SELECT ... FOR UPDATE` lock inside atomic booking RPC. |
 | **Exposed Service-Role Key** | Total DB/Storage bypass | `SUPABASE_SERVICE_ROLE_KEY` restricted strictly to Edge Function secrets & CI backend; automated build check ensures zero references in `src/`. |
 | **Unauthorized Document Access / Malware** | PHI leak or client compromise | Private bucket only; short-lived signed URLs (60–300 s); MIME + magic-byte + size checks (≤ 10 MB); safe filename sanitization; `Content-Disposition: attachment` for downloads. |
@@ -25,8 +25,8 @@ MediFlow processes **sensitive personal and health data (PHI)**. Security is tre
 ## 2. Authentication & Session Security
 
 - **Provider:** Supabase Auth (GoTrue).
-- **Email Verification:** Required before patients can book appointments or upload documents (enforced server-side inside RPCs/Edge Functions by checking `email_verified_at` / `auth.users.email_confirmed_at`).
-- **Password Policy:** Minimum 10–12 characters, breached-password protection enabled (when available in Supabase Auth settings), no weak defaults.
+- **Email Verification:** Required before patients can book appointments or upload documents *(proposed gate `AS-03`, pending client confirmation)*. Source of truth is **`auth.users.email_confirmed_at`** checked inside `SECURITY DEFINER` RPCs/Edge Functions; `profiles.email_verified_at` is a read-only server-maintained mirror.
+- **Password Policy *(Proposed Default)*:** Minimum 10–12 characters, breached-password protection enabled (when available in Supabase Auth settings), no weak defaults.
 - **MFA (TOTP):** **Strongly recommended / required for `admin`**, recommended for `doctor` and `receptionist` before go-live.
 - **Session Handling:** Standard short-lived JWT access tokens + rotating refresh tokens. Immediate revocation effect via `profiles.is_active` check in RLS helpers.
 - **Account Deactivation:** Deactivating a staff/doctor account sets `profiles.is_active = false` AND disables/bans the user in Supabase Auth via Admin API in an Edge Function.
@@ -36,30 +36,38 @@ MediFlow processes **sensitive personal and health data (PHI)**. Security is tre
 ## 3. Database Security Controls
 
 - **RLS Everywhere:** Every table in `public` has RLS enabled (`DEFAULT DENY` when no policy matches).
-- **Least Privilege on RPCs:**
-  - `SECURITY DEFINER` functions always declare `SET search_path = public, private, pg_temp;` to prevent search-path hijacking.
-  - Explicit `REVOKE EXECUTE ... FROM PUBLIC, anon;` followed by targeted `GRANT EXECUTE` only to required roles.
-  - Every RPC validates caller identity (`auth.uid()`), `profiles.is_active`, role, and resource ownership internally.
+- **Column-Level Privileges + Triggers (`ADR-07`):** Because PostgreSQL RLS restricts *rows* and not *columns*, revoke broad `UPDATE` on `profiles`, `patients`, and `doctors` and grant `UPDATE` strictly on mutable user-editable columns (backed by `BEFORE UPDATE` triggers rejecting unauthorized changes to protected fields like `role`, `is_active`, `email_verified_at`, `patient_code`, `doctor_code`, `status`, `accepts_bookings`).
+- **PostgreSQL Views Security:** Standard views bypass underlying table RLS by default unless created with `WITH (security_invoker = true)`. Internal/staff views (e.g., `helpdesk_patient_summary_view`) **must** set `security_invoker = true`. Intentional public views (`public_doctors_view`, `public_departments_view`) expose only strictly whitelisted non-sensitive columns of active records and never expose underlying tables to `anon`.
+- **Hardened `SECURITY DEFINER` RPC Checklist (`ADR-09`):**
+  1. Place internal-only helper functions in a non-exposed **`private` schema** (excluded from PostgREST `db-schemas`).
+  2. Always declare `SET search_path = '';` and **fully schema-qualify** every table, type, and function call (e.g., `public.appointments`, `private.current_user_role()`).
+  3. Immediately execute `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon, authenticated;` and `GRANT EXECUTE` strictly to minimum required role(s) (e.g., worker RPCs granted to `service_role` only).
+  4. Validate `auth.uid() IS NOT NULL` (except intentionally public `get_available_slots`), `profiles.is_active = true`, role, and resource ownership inside the body — **never** accept caller-supplied `p_actor_id` / `p_actor_role`.
+  5. Enforce parameter bounds (e.g., max 90-day date range on `get_available_slots` to prevent DoS CPU/memory exhaustion).
+  6. Never concatenate untrusted strings into dynamic SQL (`EXECUTE`).
+- **Cron & Vault Exposure:** `cron`, `net`, and `vault` schemas must never be exposed via PostgREST or granted to `anon`/`authenticated`.
 - **No Raw SQL String Interpolation:** Strict parameterized queries everywhere.
-- **Secrets Management:** Database cron secrets, Resend API keys, and webhook signing secrets stored in **Supabase Vault / Edge Function Secrets**, never in tables readable by clients or in Git.
+- **Secrets Management:** Database cron secrets, Resend API keys, and webhook signing secrets stored in **Supabase Vault / Edge Function Secrets**, never in tables readable by clients or in Git. See [DEPLOYMENT_AND_ENVIRONMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/DEPLOYMENT_AND_ENVIRONMENTS.md).
 
 ---
 
 ## 4. Document Storage Security
 
-- **Bucket:** `patient-documents` — **Private (`public = false`)**.
+- **Bucket:** `patient-documents` — **Private (`public = false`)**, `file_size_limit = 10485760` *(10 MB proposed default `AS-07`)*, `allowed_mime_types = ['application/pdf','image/jpeg','image/png','image/webp']`.
+- **Default-Deny `storage.objects` RLS (`ADR-06`):** Setting `public = false` alone does **not** block authenticated REST requests if permissive policies exist on `storage.objects`. MediFlow defines **zero** `SELECT`/`INSERT`/`UPDATE`/`DELETE` policies on `storage.objects` for `anon` or `authenticated`. Clients **cannot** call `/storage/v1/object/authenticated/patient-documents/...` directly.
 - **Path Schema:** `patients/<patient_id>/<document_id>/<sanitized_filename>` (prevents path traversal and filename collisions).
 - **Upload Flow:**
   1. Authenticated, authorized user requests upload via Edge Function (`request-document-upload`).
-  2. Server validates role, relationship, MIME allowlist (`application/pdf`, `image/jpeg`, `image/png`, `image/webp`), extension match, and file size (≤ 10 MB).
+  2. Server validates role, relationship, MIME allowlist, extension match, and file size (≤ 10 MB).
   3. Server inserts `documents` row (`upload_status = 'pending'`) and returns a short-lived signed upload URL.
   4. Client uploads directly to Storage.
-  5. Client calls `finalize-document-upload`; server verifies object exists, checks actual size + magic bytes / file header, computes SHA-256 checksum, marks `upload_status = 'verified'`, and writes an audit log.
+  5. Client calls `finalize-document-upload`; server verifies object exists, checks actual size + magic bytes / file header, computes SHA-256 checksum, marks `upload_status = 'verified'`, and writes an audit log. If magic bytes/size fail, the object is **immediately deleted/quarantined** and marked `rejected`.
+  6. A periodic cleanup job purges orphaned `pending` uploads older than 24 hours.
 - **Download / Preview Flow:**
   1. Client calls `get-document-download-url`.
   2. Server checks RBAC + doctor-patient relationship + `upload_status = 'verified'`.
-  3. Server writes `document.signed_url_issued` to `audit_logs`.
-  4. Server returns a signed URL valid for **60–300 seconds**.
+  3. Server writes `document.signed_url_issued` to `audit_logs` *(never logging the signed URL itself)*.
+  4. Server returns a short-lived signed URL (**60–120 s recommended**, max 300 s TTL — *proposed default `AS-14`*) with `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. Downloads use `Content-Disposition: attachment` to mitigate active-content risk; signed URLs must never be emailed, cached, or logged because they act as bearer tokens until expiry.
 - **Malware Scanning (Post-v1 / Hardening Option):** Optional async antivirus scanning hook (e.g., ClamAV worker) before setting `upload_status = 'verified'` if hospital compliance requires it.
 
 ---
@@ -75,6 +83,7 @@ MediFlow processes **sensitive personal and health data (PHI)**. Security is tre
   - `Referrer-Policy: strict-origin-when-cross-origin`.
 - **XSS Prevention:** React escaping by default; never use `dangerouslySetInnerHTML` for user or ticket content.
 - **CORS:** Edge Functions restrict `Access-Control-Allow-Origin` to configured hospital app origins (no wildcard `*` in production).
+- **Edge Function JWT Verification:** Only `dispatch-notifications` (protected by Vault secret constant-time check) and `webhooks/resend` (protected by HMAC signature verification) disable gateway JWT verification (`--no-verify-jwt`). All other Edge Functions require valid Supabase Auth JWTs and verify `profiles.is_active = true`.
 - **Rate Limiting:** Applied on sensitive endpoints (auth, doctor onboarding submission, patient lookup, email sending, signed URL generation) using Edge Function rate limits / gateway controls.
 
 ---
@@ -90,7 +99,7 @@ Logged events (non-exhaustive):
 - `helpdesk.email_sent`, `helpdesk.patient_lookup` *(for sensitive lookups)*
 - `patient.profile_updated_by_staff`
 
-Audit log retention and access are restricted to `admin` (read-only).
+Audit log retention and access are restricted to `admin` (read-only). Both `audit_logs` and `appointment_events` enforce `REVOKE UPDATE, DELETE, TRUNCATE` plus a `BEFORE UPDATE OR DELETE` trigger raising an exception (`ADR-12`).
 
 ---
 

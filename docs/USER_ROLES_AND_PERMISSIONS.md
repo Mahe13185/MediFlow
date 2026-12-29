@@ -47,9 +47,9 @@ Legend: **Yes** = Allowed | **Own** = Scoped to own record/assigned patients | *
 | View appointments | No | Own | Own | Yes | Yes |
 | Reschedule appointment | No | Own *(cutoff policy)* | No | Yes | Yes |
 | Cancel appointment | No | Own *(cutoff policy)* | No *(request via staff)* | Yes | Yes |
-| Mark `checked_in` / `in_consultation` / `completed` / `no_show` | No | No | Own *(consult states)* | Yes *(check-in)* | Yes |
+| Mark `checked_in` / `in_consultation` / `completed` / `no_show` | No | No | Own (`confirmed→completed`, `checked_in→in_consultation/completed`, `confirmed→no_show` — Q10) | `confirmed→checked_in`, `confirmed/checked_in→no_show` — Q10 | Yes (Q10) |
 | View appointment history / events | No | Own | Own | Yes | Yes |
-| Upload patient document | No | Own | Own-appt patients | Cond *(Q12)* | Yes |
+| Upload patient document | No | Cond *(Q18)* | Cond *(own-appt — Q18)* | Cond *(Q12/Q18)* | Yes |
 | View / download patient document | No | Own | Own-appt patients | Cond *(Meta default — Q12)* | Yes *(audit logged)* |
 | Archive patient document | No | No | No | No | Yes |
 | View / manage support tickets | No | Cond *(own — Q13)* | No | Yes | Yes |
@@ -71,7 +71,14 @@ Every table in `public` has `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;` and
 - `private.current_patient_id()` → returns `patients.id` where `profile_id = auth.uid()`.
 - `private.current_doctor_id()` → returns `doctors.id` where `profile_id = auth.uid()`.
 - `private.is_staff()` → returns `true` for `'admin'` or `'receptionist'`.
-- `private.doctor_has_patient_relationship(target_patient_id uuid)` → returns `true` if the current doctor has at least one non-cancelled appointment with `target_patient_id` *(strictly scopes doctor PHI access to their own patients, not the entire hospital!)*.
+- `private.doctor_has_patient_relationship(target_patient_id uuid)` → returns `true` if the current doctor has at least one active or completed appointment (`status IN ('confirmed','checked_in','in_consultation','completed')`) with `target_patient_id` *(strictly scopes doctor PHI access to their own patients; excludes purely cancelled or reassigned-away rows — confirm clinical lookback window with hospital!)*.
+
+### Hardening Checklist for Views & Column Grants
+
+- **Column-level `UPDATE` grants + triggers (`ADR-07`):** Revoke broad `UPDATE` on `profiles`, `patients`, and `doctors`; grant only user-mutable columns and reject protected column changes via `BEFORE UPDATE` trigger.
+- **`profiles` `INSERT` denied to clients:** Auth `AFTER INSERT` trigger unconditionally sets `role = 'patient'`, ignoring any `raw_user_meta_data->>'role'`.
+- **PostgreSQL view safety:** Staff views (`helpdesk_patient_summary_view`) must declare `WITH (security_invoker = true)` so underlying table RLS is enforced. Intentional public views (`public_doctors_view`, `public_departments_view`) expose only whitelisted non-sensitive active fields; raw `doctors` table is never granted to `anon`.
+- **`storage.objects` default deny:** Zero direct client RLS policies on `patient-documents` (`ADR-06`); access flows exclusively via Edge Functions issuing short-lived signed URLs.
 
 ### Key Table Policies (Summary)
 
