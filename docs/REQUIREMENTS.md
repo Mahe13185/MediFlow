@@ -25,12 +25,12 @@ This document separates **Confirmed Client Requirements** from **Working Enginee
 | ID | Requirement | Status |
 | --- | --- | --- |
 | PT-01 | New patients can self-register using an email address. | Confirmed |
-| PT-02 | Email verification is required before full account usage / booking *(exact enforcement gate confirmed below as assumption)*. | Confirmed |
+| PT-02 | Email verification is required for patient accounts *(exact gating — e.g., blocking booking/uploads until verified — is engineering assumption `AS-03`)*. | Confirmed |
 | PT-03 | Capture patient identity information *(exact fields pending client sign-off — see Section 4)*. | Confirmed |
-| PT-04 | Assign a unique internal patient identifier (e.g., hospital MRN/UHID). | Confirmed |
+| PT-04 | Assign a unique internal patient identifier *(format such as MRN/UHID is pending client confirmation in Q2)*. | Confirmed |
 | PT-05 | Secure patient login (and logout / password reset). | Confirmed |
 | PT-06 | Patient can view and manage their profile (subject to immutable/restricted identity fields). | Confirmed |
-| PT-07 | Patient can view their appointment history (upcoming, past, cancelled, rescheduled). | Confirmed |
+| PT-07 | Patient can view their appointment history *(status representation such as `rescheduled` row is engineering assumption `AS-08`)*. | Confirmed |
 
 ### 1.3 Appointment Management (`AP`)
 
@@ -47,7 +47,7 @@ This document separates **Confirmed Client Requirements** from **Working Enginee
 | AP-09 | Patients can cancel their own appointments (policy window pending client sign-off). | Confirmed |
 | AP-10 | Administrators (and authorized help desk staff) can cancel appointments. | Confirmed |
 | AP-11 | Patients can reschedule their appointments while preserving historical records. | Confirmed |
-| AP-12 | Suggest alternative available time slots (during rescheduling, conflict recovery, or doctor unavailability). | Confirmed |
+| AP-12 | Suggest alternative available time slots *(when triggered — e.g., rescheduling, booking collisions, doctor unavailability — is refined in `APPOINTMENT_WORKFLOW.md`)*. | Confirmed |
 | AP-13 | Preserve full appointment history (status transitions, reschedules, cancellations, actors, timestamps). | Confirmed |
 
 ### 1.4 Document Management (`DM`)
@@ -55,7 +55,7 @@ This document separates **Confirmed Client Requirements** from **Working Enginee
 | ID | Requirement | Status |
 | --- | --- | --- |
 | DM-01 | Support PDF document upload. | Confirmed |
-| DM-02 | Support scanned document / image upload (e.g., JPEG, PNG, WebP). | Confirmed |
+| DM-02 | Support scanned document / image upload *(specific allowed MIME types/formats are assumption `AS-07`)*. | Confirmed |
 | DM-03 | Store documents securely in private storage. | Confirmed |
 | DM-04 | Associate documents with a patient (and optionally an appointment). | Confirmed |
 | DM-05 | Enforce permission-controlled access via server authorization and short-lived signed download URLs. | Confirmed |
@@ -104,6 +104,11 @@ These assumptions enable sound architectural design without blocking Phase 1. Ea
 | AS-08 | Rescheduling preserves the original appointment record with status `rescheduled` linked to the newly created `confirmed` appointment inside one atomic transaction. | Phases 3, 7 |
 | AS-09 | Walk-in / phone patients assisted by Help Desk may need an admin/staff-assisted patient creation path even if the patient has no email yet (marked as open question below). | Phases 5, 10 |
 | AS-10 | Only one hospital location is modeled in v1. | Phase 3 |
+| AS-11 | Transactional email provider recommendation is **Resend** (client requested *"such as Resend"*; swappable behind outbox worker — see `ADR-11`). | Phase 8 |
+| AS-12 | Frontend tooling uses Vite + React Router + TanStack Query + React Hook Form + Zod (client specified React, TypeScript, Tailwind CSS, `shadcn/ui`). | Phase 2 |
+| AS-13 | Default hospital-wide holidays are modeled in `doctor_unavailability` with `doctor_id IS NULL`. | Phases 3, 7 |
+| AS-14 | Example identifiers (`MF-2026-000123`, `DR-0042`, `APT-2026-000841`, `HD-2026-000105`), `consultation_duration_minutes DEFAULT 20`, `max_attempts = 5`, and `60–120 s` signed download URL TTL are proposed engineering defaults pending client sign-off. | Phases 3, 8, 11 |
+| AS-15 | **Proposed performance & security targets (not client SLAs):** slot availability `< 300 ms (p95)` for 30-day window; password min 10–12 chars; cron polling every 1–5 min; RPO ≤ 5 min DB / ≤ 24 h Storage; RTO ≤ 2 h. | Phases 7, 8, 12 |
 
 ---
 
@@ -111,12 +116,12 @@ These assumptions enable sound architectural design without blocking Phase 1. Ea
 
 - **Reliability & Integrity:** Zero double bookings under concurrent load (`btree_gist` exclusion constraint + transactional RPC). Outbox pattern guarantees email failures never roll back appointments.
 - **Security:** Supabase RLS enabled on 100% of public tables; private Storage buckets only; no `service_role` key in client bundle; server-side validation via Zod/Deno + PostgreSQL constraints; append-only audit logs.
-- **Performance:** Slot availability queries return in < 300 ms (p95) for typical 30-day windows via indexed range queries; frontend lazy-loads portal bundles by role.
+- **Performance *(Proposed Engineering Target)*:** Slot availability queries return in < 300 ms (p95) for typical 30-day windows via indexed range queries; frontend lazy-loads portal bundles by role.
 - **Accessibility:** WCAG 2.1 Level AA compliance across patient-facing and staff-facing flows; full keyboard operability for date/slot selection and modal workflows.
 - **Maintainability:** Strict TypeScript (`strict: true`), modular feature folders, SQL migrations as single source of truth, automated unit/integration tests for booking concurrency, RLS, and workflow state transitions.
 - **Observability:** Structured logging in Edge Functions, delivery status tracking in `notifications`, administrative visibility into failed notifications and audit events.
 - **Backup & Recovery:** Daily automated PostgreSQL backups + Point-in-Time Recovery (PITR) on production Supabase plan, with documented periodic restore drills.
-- **Data Residency & Compliance:** Recommend Supabase Mumbai (`ap-south-1`); align controls with India's Digital Personal Data Protection Act, 2023 (DPDP Act) subject to legal counsel review.
+- **Data Residency & Compliance:** Recommend Supabase Mumbai (`ap-south-1`, *pending client confirmation*); align controls with India's Digital Personal Data Protection Act, 2023 (DPDP Act) subject to legal counsel review.
 
 ---
 
@@ -148,3 +153,7 @@ These must be resolved with the hospital stakeholders and legal counsel before l
 15. **Retention & compliance:** Required retention periods for patient profiles, appointments, documents, and audit logs under the hospital's legal/clinical policy? Who is the designated **Grievance Officer / Data Protection Officer** under the DPDP Act?
 16. **ABDM / ABHA & existing systems:** Any requirement to integrate with ABHA IDs or export/import data from an existing HMIS/HIS?
 17. **Languages:** English only for v1, or regional language support (e.g., Hindi/Marathi/etc.)?
+18. **Document upload actors & categories:** Who is permitted to upload documents (patients, doctors, Help Desk, or all)? Which document categories are required, and is `id_document` needed at all?
+19. **Doctor reactivation & schedule editing impact:** Can a deactivated doctor ever be reactivated? When a doctor modifies or removes future recurring schedule hours that already have `confirmed` bookings, should the change be blocked or flag impacted appointments for reassignment?
+20. **Patient self-overlap / concurrent visits:** Can a single patient record hold two overlapping confirmed appointments (e.g., back-to-back diagnostics or family bookings under Q3)? Determines whether `no_overlapping_patient_appointments` is unconditionally enforced.
+21. **Operational policies & admin tiers:** Can doctors ever cancel/reschedule appointments directly? Should `license_number` be visible on the public doctor directory? Are multiple Admin permission tiers (e.g., Super Admin vs. Operations Admin) required? What are the hospital's RPO/RTO expectations?

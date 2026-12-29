@@ -19,8 +19,8 @@ This document establishes the product vision, scope, guiding principles, design 
 | **Product Type** | Dedicated Hospital Appointment & Management Platform |
 | **Deployment Model** | Single-hospital dedicated instance (non-multi-tenant) |
 | **Target Environment** | Commercial production healthcare operations |
-| **Primary Timezone** | `Asia/Kolkata` (IST) *(Assumed default; stored in UTC in database)* |
-| **Primary Region** | India (`ap-south-1` Mumbai recommended for latency & data residency) |
+| **Primary Timezone** | `Asia/Kolkata` (IST) *(Proposed assumption; stored in UTC in database — confirm with client)* |
+| **Primary Region** | India (`ap-south-1` Mumbai recommended — *pending client confirmation*) |
 
 ### Single-Hospital Architecture Decision
 
@@ -46,8 +46,8 @@ MediFlow aims to provide:
 
 | Role | Primary Responsibilities |
 | --- | --- |
-| **Patient** | Self-register with verified email, manage profile, browse doctors/availability, book/reschedule/cancel appointments, view history, upload/view permitted documents, contact help desk. |
-| **Doctor** | Submit onboarding application (or accept admin invitation), manage assigned schedule and leave/unavailability requests, view own appointments and associated patient documents. |
+| **Patient** | Self-register with verified email, manage profile, browse doctors/availability, book/reschedule/cancel appointments, view history, view permitted documents *(upload rights & patient-initiated support tickets pending Q13 & Q18)*. |
+| **Doctor** | Submit onboarding application (or accept admin invitation), view own appointments and associated patient documents *(direct schedule/leave self-editing vs. admin approval pending Q11)*. |
 | **Administrator** | Govern doctors (add, approve/reject onboarding, deactivate), oversee departments/schedules, manage patients, appointments, help desk staff, and review audit logs. |
 | **Receptionist / Help Desk Staff** | Look up and identify patients, inspect appointment lists, assist with booking/rescheduling/cancellation, track support tickets, send patient emails. |
 
@@ -92,7 +92,7 @@ Unless explicitly requested by the client in writing, v1 does **not** include:
 - Electronic Medical Records (EMR/EHR) charting, prescriptions (e-Rx), lab analyzer integrations, or pharmacy inventory.
 - Native iOS/Android mobile apps (responsive web app first).
 - Telemedicine video consultations (architecture remains extensible).
-- SMS / WhatsApp notifications (email via Resend is confirmed; SMS/WhatsApp is an open question).
+- SMS / WhatsApp notifications (transactional email provider such as Resend is proposed for v1; SMS/WhatsApp is an open question).
 - ABDM / ABHA national health ID integration (listed as an open question pending client requirements).
 
 ---
@@ -102,7 +102,9 @@ Unless explicitly requested by the client in writing, v1 does **not** include:
 | Document | Purpose |
 | --- | --- |
 | [REQUIREMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/REQUIREMENTS.md) | Confirmed requirements, assumptions, non-functional requirements, open client questions. |
-| [ARCHITECTURE.md](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE.md) | System architecture, frontend/backend layering, deployment topology, key ADRs. |
+| [ARCHITECTURE.md](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE.md) | System architecture, frontend/backend layering, high-level topology. |
+| [ARCHITECTURE_DECISIONS.md](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE_DECISIONS.md) | Formal Architecture Decision Records (ADRs), alternatives considered, trade-offs. |
+| [DEPLOYMENT_AND_ENVIRONMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/DEPLOYMENT_AND_ENVIRONMENTS.md) | Local, dev, staging, and production strategy, secrets, migrations, backups & recovery. |
 | [DATABASE_DESIGN.md](file:///Users/mahendra/AI/MediFlow/docs/DATABASE_DESIGN.md) | Normalized PostgreSQL schema, constraints, indexes, concurrency design. |
 | [USER_ROLES_AND_PERMISSIONS.md](file:///Users/mahendra/AI/MediFlow/docs/USER_ROLES_AND_PERMISSIONS.md) | Role definitions, permission matrix, RLS & Edge Function enforcement. |
 | [APPOINTMENT_WORKFLOW.md](file:///Users/mahendra/AI/MediFlow/docs/APPOINTMENT_WORKFLOW.md) | Booking engine, atomic slot reservation, state machine, reschedule/cancel/deactivation flows. |

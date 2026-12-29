@@ -28,7 +28,9 @@ All architectural, database, security, workflow, and delivery planning lives in 
 
 - [Project Overview](file:///Users/mahendra/AI/MediFlow/docs/PROJECT_OVERVIEW.md) — Product identity, scope, design tokens, non-goals.
 - [Requirements](file:///Users/mahendra/AI/MediFlow/docs/REQUIREMENTS.md) — Confirmed requirements, assumptions, and open client questions.
-- [Architecture](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE.md) — System architecture, layers, environment topology, ADRs.
+- [Architecture](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE.md) — System architecture, layers, high-level topology.
+- [Architecture Decisions (ADRs)](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE_DECISIONS.md) — Formal ADRs, alternatives considered, trade-offs, and status.
+- [Deployment & Environments](file:///Users/mahendra/AI/MediFlow/docs/DEPLOYMENT_AND_ENVIRONMENTS.md) — Local, dev, staging, and production strategy, secrets, migrations, backups & recovery.
 - [Database Design](file:///Users/mahendra/AI/MediFlow/docs/DATABASE_DESIGN.md) — Normalized PostgreSQL schema, exclusion constraints, transaction boundaries.
 - [User Roles & Permissions](file:///Users/mahendra/AI/MediFlow/docs/USER_ROLES_AND_PERMISSIONS.md) — RBAC matrix, RLS policies, minimum-necessary access.
 - [Appointment Workflow](file:///Users/mahendra/AI/MediFlow/docs/APPOINTMENT_WORKFLOW.md) — Automatic confirmation, atomic booking, reschedule/cancel, deactivation handling.

@@ -50,9 +50,9 @@ flowchart TB
 
 ### 3.1 Frontend Layer (React + TypeScript + Vite)
 
-- **Framework:** React + TypeScript (`strict: true`), Vite build tooling. *(Assumption: Vite SPA; no SSR requirement identified for v1. Public SEO needs can be reconsidered if marketing pages require server rendering.)*
+- **Framework:** React + TypeScript (`strict: true`), Vite build tooling. *(Proposed engineering choice: Vite SPA — see `ADR-08`; client specified React, TypeScript, Tailwind CSS, `shadcn/ui`.)*
 - **Styling & Components:** Tailwind CSS + `shadcn/ui` primitives styled with MediFlow design tokens (`#005450`, `#07C4A9`, `#E7F5F1`, `#FFFFFF`, `#F5F7F6`, `#263C38`).
-- **State & Data Fetching:** TanStack Query (server state, caching, optimistic-free booking invalidation) + React Hook Form + Zod (client UX validation mirroring server schemas).
+- **State & Data Fetching:** *(Proposed engineering choices)* TanStack Query (server state, caching, optimistic-free booking invalidation) + React Hook Form + Zod (client UX validation mirroring server schemas).
 - **Routing & Code Splitting:** React Router with lazy-loaded route chunks per portal (`/`, `/patient/*`, `/doctor/*`, `/helpdesk/*`, `/admin/*`).
 - **UX Route Guards:** Client-side guards prevent accidental navigation and flicker — **never** relied upon for security. Every data read/write is gated by PostgreSQL RLS and server-side checks.
 
@@ -113,11 +113,9 @@ Used strictly where **external I/O, secrets, privileged admin auth actions, or m
 
 ## 4. Environment Topology
 
-| Environment | Purpose | Data Policy |
-| --- | --- | --- |
-| **Local Development** | Supabase CLI local stack + Vite dev server | Synthetic seed data only. Zero real PHI. |
-| **Staging / UAT** | Client review, QA, concurrency & RLS testing, Resend sandbox/test domain | Synthetic test data only. Separate Supabase project & keys. |
-| **Production** | Live hospital operations (`ap-south-1` recommended) | Real PHI. Daily backups + PITR, restricted access, monitored logs. |
+MediFlow uses four isolated environments: **Local Development**, **Supabase Dev Project**, **Staging / UAT**, and **Production** (`ap-south-1` Mumbai recommended — *pending client confirmation*).
+
+Full environment matrices, secrets governance, migration promotion pipelines, and backup/recovery procedures (including private Storage archival) are documented in [DEPLOYMENT_AND_ENVIRONMENTS.md](file:///Users/mahendra/AI/MediFlow/docs/DEPLOYMENT_AND_ENVIRONMENTS.md).
 
 Schema changes flow strictly through versioned SQL migrations (`supabase/migrations/`). Manual production dashboard schema edits are prohibited.
 
@@ -125,22 +123,27 @@ Schema changes flow strictly through versioned SQL migrations (`supabase/migrati
 
 ## 5. Key Architectural Decision Records (ADRs)
 
-| ADR | Decision | Rationale |
-| --- | --- | --- |
-| **ADR-01** | Single-hospital schema (no `tenant_id`) | Matches confirmed requirement; reduces query/RLS complexity and blast radius of authorization bugs. |
-| **ADR-02** | `btree_gist` exclusion constraint + transactional RPC for booking | Guarantees zero double bookings under race conditions regardless of frontend bugs or parallel requests. |
-| **ADR-03** | Transactional outbox (`notifications` table) + async Resend worker | Guarantees email provider outages never roll back or corrupt committed appointments; supports safe retries and cancellation suppression. |
-| **ADR-04** | Separate `doctor_applications` table from `doctors` | Keeps unapproved applicants strictly out of scheduling tables, foreign keys, and public directory queries. |
-| **ADR-05** | New row on reschedule (`rescheduled` -> `confirmed`) | Preserves immutable history, avoids mutating timestamps/notification bindings, keeps exclusion constraint clean. |
-| **ADR-06** | Edge Function brokered signed URLs for documents | Ensures every document access is RBAC-verified and audit-logged, unlike static public or overly permissive client storage policies. |
-| **ADR-07** | Role stored in DB (`profiles.role`) — **never** user-editable `user_metadata` | Supabase `user_metadata` can be modified by end users via `auth.updateUser()`. Authorization must read trusted DB state (or protected `app_metadata` synced by server). |
-| **ADR-08** | Vite React SPA instead of Next.js for initial stack | Requested stack specifies React + TypeScript + Tailwind + shadcn/ui + Supabase. A static SPA hosted on a CDN with Supabase Edge Functions simplifies ops and avoids managing an extra Node runtime. |
+Full ADRs—including alternatives considered, trade-offs, consequences, and approval status—have been extracted into [ARCHITECTURE_DECISIONS.md](file:///Users/mahendra/AI/MediFlow/docs/ARCHITECTURE_DECISIONS.md) (`ADR-01` through `ADR-14`).
+
+Summary highlights:
+- `ADR-01` Single-hospital schema (no `tenant_id`).
+- `ADR-02` `btree_gist` exclusion constraint + strict global lock ordering (`doctors` → `appointments` → `notifications`).
+- `ADR-03` / `ADR-14` Transactional outbox + async worker with fencing tokens (`lock_token`) and monotonic status updates.
+- `ADR-04` Separate `doctor_applications` table from `doctors`.
+- `ADR-05` History-preserving new row on reschedule (`rescheduled` → `confirmed`).
+- `ADR-06` Default-deny `storage.objects` + Edge Function–brokered signed URLs.
+- `ADR-07` / `ADR-09` DB-backed RBAC (`profiles.role`) with column-level grants + triggers, and hardened `SECURITY DEFINER` (`search_path = ''`, `private` schema).
+- `ADR-08` Proposed Vite + React SPA + Supabase serverless stack (no custom Node tier).
+- `ADR-10` Provisional buffer snapshot strategy (`blocked_range`) pending Q6.
+- `ADR-11` Resend recommended behind outbox worker abstraction (pending client confirmation).
+- `ADR-12` / `ADR-13` Append-only ledgers + user-scoped idempotency keys.
 
 ---
 
 ## 6. Deployment & Infrastructure Considerations
 
 - **Frontend Hosting:** Static build deployed to a reputable CDN host (e.g., Vercel / Cloudflare Pages / Netlify) with strict security headers (`CSP`, `HSTS`, `X-Frame-Options`, `Referrer-Policy`).
-- **Backend Hosting:** Managed Supabase project (Mumbai `ap-south-1` recommended) with Pro+ plan for automated daily backups, PITR, log drains, and no project pausing.
-- **Email Provider:** Resend with verified custom hospital domain (`SPF`, `DKIM`, `DMARC` configured) and webhook signing secret stored in Edge Function secrets.
-- **CI/CD (Planned):** Automated lint, typecheck, unit/integration tests, migration validation, and gated production deployment once GitHub is connected.
+- **Backend Hosting:** Managed Supabase projects per environment (Mumbai `ap-south-1` recommended) with Pro+ plan + PITR on Production.
+- **Email Provider:** Transactional email provider such as Resend (`ADR-11`) with verified custom hospital domain (`SPF`, `DKIM`, `DMARC`) and HMAC-signed webhooks.
+- **Storage Backups:** Scheduled encrypted off-project archival for `patient-documents` (not covered by PostgreSQL backups/PITR).
+- **CI/CD (Planned):** Automated lint, typecheck, unit/RLS/concurrency tests, secret-bundle scanning, migration validation, and gated production promotion once GitHub is connected.
