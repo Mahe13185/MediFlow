@@ -51,6 +51,11 @@ const PatientOverviewPage = lazy(() =>
     default: m.PatientOverviewPage,
   })),
 );
+const PatientProfilePage = lazy(() =>
+  import('@/features/patients/patient-profile-page').then((m) => ({
+    default: m.PatientProfilePage,
+  })),
+);
 const DoctorOverviewPage = lazy(() =>
   import('@/features/doctors/doctor-overview-page').then((m) => ({
     default: m.DoctorOverviewPage,
@@ -87,7 +92,6 @@ const patientNav: PortalNavItem[] = [
     label: 'Profile',
     to: '/patient/profile',
     icon: <UserCircle className="h-4 w-4" />,
-    planned: true,
   },
 ];
 
@@ -194,6 +198,7 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: withSuspense(<PatientOverviewPage />) },
+      { path: 'profile', element: withSuspense(<PatientProfilePage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

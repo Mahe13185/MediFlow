@@ -1118,6 +1118,87 @@ export type Database = {
           },
         ];
       };
+      patient_identity_change_requests: {
+        Row: {
+          created_at: string;
+          current_value: string;
+          field_name: string;
+          id: string;
+          patient_id: string;
+          reason: string;
+          requested_by: string;
+          requested_value: string;
+          review_notes: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: string;
+          supporting_info: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          current_value: string;
+          field_name: string;
+          id?: string;
+          patient_id: string;
+          reason: string;
+          requested_by: string;
+          requested_value: string;
+          review_notes?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          supporting_info?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          current_value?: string;
+          field_name?: string;
+          id?: string;
+          patient_id?: string;
+          reason?: string;
+          requested_by?: string;
+          requested_value?: string;
+          review_notes?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          supporting_info?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'patient_identity_change_requests_patient_id_fkey';
+            columns: ['patient_id'];
+            isOneToOne: false;
+            referencedRelation: 'helpdesk_patient_summary_view';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'patient_identity_change_requests_patient_id_fkey';
+            columns: ['patient_id'];
+            isOneToOne: false;
+            referencedRelation: 'patients';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'patient_identity_change_requests_requested_by_fkey';
+            columns: ['requested_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'patient_identity_change_requests_reviewed_by_fkey';
+            columns: ['reviewed_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       patients: {
         Row: {
           address_line1: string | null;
@@ -1586,6 +1667,7 @@ export type Database = {
         }[];
       };
       get_my_account_context: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_patient_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       reschedule_appointment: {
         Args: {
           p_appointment_id: string;
@@ -1634,6 +1716,36 @@ export type Database = {
       };
       show_limit: { Args: Record<PropertyKey, never>; Returns: number };
       show_trgm: { Args: { '': string }; Returns: string[] };
+      submit_patient_identity_change_request: {
+        Args: {
+          p_field_name: string;
+          p_reason: string;
+          p_requested_value: string;
+          p_supporting_info?: string;
+        };
+        Returns: {
+          created_at: string;
+          current_value: string;
+          field_name: string;
+          id: string;
+          patient_id: string;
+          reason: string;
+          requested_by: string;
+          requested_value: string;
+          review_notes: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: string;
+          supporting_info: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'patient_identity_change_requests';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       transition_appointment_status: {
         Args: { p_appointment_id: string; p_new_status: string; p_reason?: string };
         Returns: {
@@ -1698,6 +1810,21 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      update_my_patient_profile: {
+        Args: {
+          p_address_line1?: string;
+          p_address_line2?: string;
+          p_blood_group?: string;
+          p_city?: string;
+          p_emergency_contact_name?: string;
+          p_emergency_contact_phone?: string;
+          p_gender?: string;
+          p_mobile_number: string;
+          p_postal_code?: string;
+          p_state?: string;
+        };
+        Returns: Json;
       };
     };
     Enums: {

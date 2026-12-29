@@ -115,11 +115,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
 
-      // Avoid blocking Supabase auth callback stack; fetch authoritative DB context asynchronously
+      // Avoid blocking Supabase auth callback stack; fetch authoritative DB context asynchronously.
+      // Do NOT toggle global isLoading on background token refreshes or profile/email updates,
+      // otherwise ProtectedRoute unmounts the active page and wipes in-progress form feedback.
       if (initialized) {
-        setIsLoading(Boolean(nextSession?.user));
+        const shouldShowGlobalLoader =
+          Boolean(nextSession?.user) && event !== 'TOKEN_REFRESHED' && event !== 'USER_UPDATED';
+        if (shouldShowGlobalLoader) {
+          setIsLoading(true);
+        }
         void loadAccountForSession(nextSession).finally(() => {
-          if (mountedRef.current) {
+          if (shouldShowGlobalLoader && mountedRef.current) {
             setIsLoading(false);
           }
         });
@@ -137,6 +143,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await supabase.auth.getSession();
     return loadAccountForSession(data.session);
   }, [loadAccountForSession]);
+
+  const requestEmailChange = useCallback(async (newEmail: string): Promise<AuthActionResult> => {
+    if (!supabase) {
+      return { ok: false, error: 'Authentication service is not configured.' };
+    }
+
+    const normalized = newEmail.trim().toLowerCase();
+    const redirectTo = `${window.location.origin}/auth/callback?flow=email_change`;
+    const { error } = await supabase.auth.updateUser(
+      { email: normalized },
+      { emailRedirectTo: redirectTo },
+    );
+
+    if (error) {
+      const msg = error.message.toLowerCase();
+      if (msg.includes('rate limit') || msg.includes('too many requests')) {
+        return { ok: false, error: toSafeAuthError(error.message) };
+      }
+      if (msg.includes('already') || msg.includes('exists') || msg.includes('invalid')) {
+        return {
+          ok: false,
+          error:
+            'This email address could not be used. Enter a valid, unused email address and try again.',
+        };
+      }
+      return {
+        ok: false,
+        error: 'Email change request could not be completed. Please try again.',
+      };
+    }
+
+    return { ok: true, needsEmailVerification: true };
+  }, []);
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
@@ -276,6 +315,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       requestPasswordReset,
       updatePassword,
+      requestEmailChange,
       refreshAccount,
     }),
     [
@@ -289,6 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       requestPasswordReset,
       updatePassword,
+      requestEmailChange,
       refreshAccount,
     ],
   );

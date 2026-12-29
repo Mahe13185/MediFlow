@@ -22,6 +22,7 @@ export interface AuthContextValue {
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<AuthActionResult>;
   updatePassword: (newPassword: string) => Promise<AuthActionResult>;
+  requestEmailChange: (newEmail: string) => Promise<AuthActionResult>;
   refreshAccount: () => Promise<AccountContext | null>;
 }
 

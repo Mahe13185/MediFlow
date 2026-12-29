@@ -128,6 +128,16 @@ IS_ACTIVE="$(printf '%s' "$CTX2" | node -e "const d = JSON.parse(require('fs').r
 PAT_ROWS="$(curl -sS "${API_URL}/rest/v1/patients" \
   -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${TOKEN2}")"
 [[ "$IS_ACTIVE" == "false" && "$PAT_ROWS" == "[]" ]] || fail "Deactivated user bypassed checks! active=$IS_ACTIVE rows=$PAT_ROWS"
-pass "[10/10] Deactivated account flagged in context & blocked from reading patients via RLS."
+pass "[10/11] Deactivated account flagged in context & blocked from reading patients via RLS."
 
-echo "=== ALL 10 LIVE LOCAL SUPABASE AUTH & RLS INTEGRATION TESTS PASSED ==="
+# 11. Server-side password complexity enforced directly by GoTrue (letters_digits + min 10 chars)
+WEAK_NODIGIT_CODE="$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${API_URL}/auth/v1/signup" \
+  -H "apikey: ${ANON_KEY}" -H "Content-Type: application/json" \
+  -d '{"email":"weak.nodigit@mediflow.invalid","password":"abcdefghij"}')"
+WEAK_SHORT_CODE="$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${API_URL}/auth/v1/signup" \
+  -H "apikey: ${ANON_KEY}" -H "Content-Type: application/json" \
+  -d '{"email":"weak.short@mediflow.invalid","password":"short1"}')"
+[[ "$WEAK_NODIGIT_CODE" -eq 422 && "$WEAK_SHORT_CODE" -eq 422 ]] || fail "Server password policy weak! nodigit=$WEAK_NODIGIT_CODE short=$WEAK_SHORT_CODE"
+pass "[11/11] Server-side password policy enforced (HTTP 422 for missing digits or <10 chars)."
+
+echo "=== ALL 11 LIVE LOCAL SUPABASE AUTH & RLS INTEGRATION TESTS PASSED ==="
