@@ -18,7 +18,7 @@ Two small technical dependency refinements improve delivery safety and avoid rew
 
 ### Phase 1: Requirements & Architecture *(Current Phase — Complete)*
 - **Scope:** Inspect repo, establish foundation docs, schema design, RBAC matrix, booking concurrency model, notification outbox, security model, roadmap, open client questions.
-- **Exit Criteria:** Client/stakeholder sign-off on core architecture and blocking Phase 3/5 questions (patient identity fields, `patient_code` format, cancellation/reschedule policy, Q10/Q12).
+- **Exit Criteria:** Client/stakeholder sign-off on core architecture, ADRs, and blocking Phase 3/5 questions (patient identity fields, `patient_code` format, buffer/cutoff policy, deactivation behavior, Q10, Q12, Q18–Q20).
 
 ### Phase 2: Project Initialization & Design System
 - **Scope:** Scaffold Vite + React + TypeScript (`strict`), Tailwind CSS, `shadcn/ui`, ESLint/Prettier, Vitest/Playwright setup, routing skeleton, MediFlow color/typography/spacing tokens, accessible base components, public landing shell.
@@ -58,7 +58,7 @@ Two small technical dependency refinements improve delivery safety and avoid rew
 
 ### Phase 11: Document Management
 - **Scope:** Private `patient-documents` Storage bucket, `request-document-upload` / `finalize-document-upload` / `get-document-download-url` Edge Functions, MIME + magic-byte + 10 MB checks, SHA-256 integrity, PDF/image uploader and viewer UI scoped by RBAC.
-- **Exit Criteria:** Cross-patient and unauthorized staff download attempts fail; public URLs do not exist; every signed URL issuance writes an audit log entry; invalid file types/disguised executables are rejected.
+- **Exit Criteria:** Cross-patient and unauthorized staff download attempts fail; direct `/storage/v1/object/authenticated/...` requests are blocked by default-deny `storage.objects` RLS; public URLs do not exist; every signed URL issuance writes an audit log entry; invalid file types/disguised executables are rejected and cleaned up.
 
 ### Phase 12: Testing, Security Review & Deployment
 - **Scope:** Full E2E Playwright suite, RLS/IDOR penetration review, static bundle check (zero service-role keys), accessibility audit (WCAG 2.1 AA), performance check on slot queries, security headers/CSP verification, production Supabase setup (`ap-south-1`, PITR, Storage backup plan), Resend production DNS verification, go-live runbook & client handover.

@@ -73,25 +73,24 @@ sequenceDiagram
     U->>FE: Select doctor & available slot
     FE->>RPC: book_appointment(doctor_id, slot_start, idempotency_key)
     Note over RPC: Single Atomic DB Transaction
-    RPC->>RPC: Verify auth, active role, email verified
-    RPC->>RPC: Check idempotency_key (return existing if replay)
-    RPC->>RPC: Lock doctors row FOR UPDATE
+    RPC->>RPC: Verify auth, active role, auth.users email confirmed
+    RPC->>RPC: Lock doctors row FOR UPDATE (global lock order)
+    RPC->>RPC: Check scoped (booked_by, idempotency_key) + fingerprint
     RPC->>RPC: Assert doctor status='active' & accepts_bookings=true
-    RPC->>RPC: Assert slot fits active doctor_schedules & min lead time
-    RPC->>RPC: Assert no doctor_unavailability / hospital holiday
-    RPC->>RPC: Assert no buffer conflict & exclusion constraint passes
+    RPC->>RPC: Assert slot fits schedule (hospital TZ) & min lead time
+    RPC->>RPC: Assert no unavailability/holiday & blocked_range constraint passes
     RPC->>RPC: Insert appointment (status = 'confirmed')
-    RPC->>RPC: Insert appointment_events (created, confirmed)
+    RPC->>RPC: Insert appointment_events (confirmed)
     RPC->>OUT: Insert confirmation (now) + 24h reminder (if eligible)
     RPC->>RPC: Insert audit_logs
     RPC-->>FE: 200 OK (CONFIRMED + appointment_code)
     FE-->>U: Show confirmation summary
 
     Note over W,R: Asynchronous — failure never invalidates appointment
-    W->>OUT: Poll due pending rows (FOR UPDATE SKIP LOCKED)
+    W->>OUT: Poll due pending rows (SKIP LOCKED + lock_token)
     W->>R: Send email (with Idempotency-Key)
     R-->>W: Accepted / Message ID
-    W->>OUT: Update status = 'sent'
+    W->>OUT: Monotonic update -> 'sent' (matching lock_token)
 ```
 
 ### Handling Concurrent Double Bookings
