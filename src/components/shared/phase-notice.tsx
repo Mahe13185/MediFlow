@@ -16,13 +16,13 @@ export function PhaseNotice({
     <div
       role="note"
       className={cn(
-        'flex items-start gap-3 rounded-xl border border-[#c5e6dc] bg-secondary/70 px-4 py-3 text-sm text-foreground',
+        'flex items-start gap-3 rounded-2xl border border-[#F4C8DB] bg-[#FBEAF2]/80 px-4 py-3 text-sm text-[#14193D]',
         className,
       )}
     >
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#232A60]" aria-hidden="true" />
       <p className="leading-relaxed">
-        <span className="font-semibold text-primary">{title}: </span>
+        <span className="font-bold text-[#232A60]">{title}: </span>
         {message}
       </p>
     </div>

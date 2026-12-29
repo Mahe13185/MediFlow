@@ -107,12 +107,12 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
         ) : null}
       </div>
 
-      <div className="relative overflow-hidden border-b border-border/60 bg-gradient-to-br from-[#073b3a] to-[#087e75] px-5 py-4 text-white">
+      <div className="relative overflow-hidden border-b border-[#DFE3F0] bg-gradient-to-br from-[#232A60] to-[#080B24] px-5 py-4 text-white">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-[#58e6d0]/20 blur-2xl"
+          className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-[#F4C8DB]/25 blur-2xl"
         />
-        <p className="relative text-[11px] font-semibold uppercase tracking-widest text-[#58e6d0]">
+        <p className="relative text-[11px] font-semibold uppercase tracking-widest text-[#F4C8DB]">
           {portalName}
         </p>
         <p className="relative mt-1 text-xs leading-relaxed text-white/85">{portalDescription}</p>
@@ -143,10 +143,10 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
               onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  'group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                  'group flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                   isActive
-                    ? 'bg-gradient-to-r from-[#e5f8f3] to-[#f0fbf8] text-[#073b3a] shadow-[inset_3px_0_0_0_#087e75,0_2px_8px_-4px_rgba(7,59,58,0.18)]'
-                    : 'text-foreground hover:translate-x-0.5 hover:bg-secondary/65 hover:text-primary',
+                    ? 'bg-[#232A60] text-white shadow-[0_6px_16px_-8px_rgba(35,42,96,0.65)]'
+                    : 'text-[#14193D] hover:translate-x-0.5 hover:bg-[#FBEAF2] hover:text-[#232A60]',
                 )
               }
             >
@@ -191,7 +191,7 @@ export function PortalLayout({ portalName, portalDescription, navItems }: Portal
           aria-label={`${portalName} navigation menu`}
         >
           <div
-            className="fixed inset-0 bg-[#00312f]/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#080B24]/45 backdrop-blur-[2px]"
             aria-hidden="true"
             onClick={() => setSidebarOpen(false)}
           />

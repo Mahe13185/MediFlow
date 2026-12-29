@@ -141,8 +141,8 @@ export function DoctorOverviewPage() {
           <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3]">
-                  <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+                <Badge className="border-[#F4C8DB]/45 bg-white/12 text-[#FBEAF2]">
+                  <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#F4C8DB]" />
                   Doctor Portal
                 </Badge>
                 <Badge className="border-white/25 bg-white/10 font-mono text-white">
@@ -158,10 +158,7 @@ export function DoctorOverviewPage() {
                 {formatTimeShort(profile.operating_end_time)} IST
               </p>
             </div>
-            <Button
-              asChild
-              className="shrink-0 bg-white from-white to-white text-[#073b3a] hover:bg-[#e5f8f3] hover:from-[#e5f8f3] hover:to-[#e5f8f3]"
-            >
+            <Button asChild className="shrink-0 bg-[#F4C8DB] text-[#14193D] hover:bg-[#F7D7E5]">
               <Link to="/doctor/appointments">
                 View consultations
                 <ArrowRight
@@ -176,24 +173,28 @@ export function DoctorOverviewPage() {
 
       <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" staggerMs={75}>
         <StatCard
+          tone="yellow"
           label="Today's Consultations"
           value={String(todaysAppointments.length)}
           helper={`IST date ${todayIst}`}
           icon={<Stethoscope className="h-5 w-5" />}
         />
         <StatCard
+          tone="sage"
           label="Upcoming Active"
           value={String(upcomingCount)}
           helper="Confirmed, checked-in or active"
           icon={<CalendarClock className="h-5 w-5" />}
         />
         <StatCard
+          tone="blush"
           label="Schedule Windows"
           value={String(scheduleCount)}
           helper={`${profile.slot_grid_minutes}-min grid · ${profile.buffer_minutes}-min buffer`}
           icon={<Clock className="h-5 w-5" />}
         />
         <StatCard
+          tone="sky"
           label="Active Leave / Holidays"
           value={String(activeLeaveCount)}
           helper={`Durations: ${profile.offered_durations_minutes.map((d) => `${d}m`).join(', ')}`}
@@ -203,7 +204,7 @@ export function DoctorOverviewPage() {
 
       {/* Today's schedule snapshot */}
       <ScrollReveal direction="up" delayMs={80}>
-        <Card className="mf-card-interactive border-[#cfe5df]">
+        <Card className="mf-card-interactive border-[#DFE3F0]">
           <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
             <div className="space-y-1">
               <CardTitle className="text-base">Today&apos;s Assigned Consultations</CardTitle>
@@ -255,7 +256,7 @@ export function DoctorOverviewPage() {
       </ScrollReveal>
 
       <StaggerContainer className="grid gap-4 md:grid-cols-2" staggerMs={80}>
-        <Card className="mf-card-interactive h-full border-[#cfe5df]">
+        <Card className="mf-card-interactive h-full border-[#DFE3F0]">
           <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-primary">
@@ -273,7 +274,7 @@ export function DoctorOverviewPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-[#c5e6dc]">
+        <Card className="border-[#DFE3F0]">
           <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-primary">

@@ -38,16 +38,16 @@ export function FloatingBackground({ variant = 'portal', className }: FloatingBa
         aria-hidden="true"
         className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
       >
-        <div className="mf-grid-pattern absolute inset-0 opacity-60" />
+        <div className="mf-grid-pattern absolute inset-0 opacity-50" />
         <div
           style={{ transform: `translate3d(0, ${scrollOffset}px, 0)` }}
-          className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-[#19c6b0]/28 blur-3xl transition-transform duration-300"
+          className="absolute -right-20 -top-24 h-80 w-80 rounded-full bg-[#F4C8DB]/22 blur-3xl transition-transform duration-300"
         />
         <div
           style={{ transform: `translate3d(0, ${-scrollOffset * 0.6}px, 0)` }}
-          className="mf-float absolute -bottom-24 left-12 h-64 w-64 rounded-full bg-[#58e6d0]/20 blur-3xl"
+          className="mf-float absolute -bottom-24 left-10 h-64 w-64 rounded-full bg-[#B8D4F8]/20 blur-3xl"
         />
-        <div className="mf-float-slow absolute right-1/4 top-1/3 h-28 w-28 rounded-full border border-[#58e6d0]/25 bg-white/5" />
+        <div className="mf-float-slow absolute right-1/4 top-1/4 h-24 w-24 rounded-full border border-[#F4C8DB]/25 bg-white/5" />
       </div>
     );
   }
@@ -60,11 +60,11 @@ export function FloatingBackground({ variant = 'portal', className }: FloatingBa
       <div className="mf-dot-pattern absolute inset-0 opacity-45" />
       <div
         style={{ transform: `translate3d(0, ${scrollOffset}px, 0)` }}
-        className="absolute right-[-6rem] top-12 h-80 w-80 rounded-full bg-[#19c6b0]/12 blur-3xl"
+        className="absolute right-[-6rem] top-10 h-80 w-80 rounded-full bg-[#F4C8DB]/28 blur-3xl"
       />
       <div
         style={{ transform: `translate3d(0, ${-scrollOffset * 0.5}px, 0)` }}
-        className="mf-float absolute bottom-[-5rem] left-[18%] h-72 w-72 rounded-full bg-[#087e75]/10 blur-3xl"
+        className="mf-float absolute bottom-[-5rem] left-[16%] h-72 w-72 rounded-full bg-[#B8D4F8]/25 blur-3xl"
       />
     </div>
   );

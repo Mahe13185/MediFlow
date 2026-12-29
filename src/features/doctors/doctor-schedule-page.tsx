@@ -259,7 +259,7 @@ export function DoctorSchedulePage() {
               className={
                 schedFeedback.type === 'error'
                   ? 'flex items-start gap-2 rounded-lg border border-[#f3c6c2] bg-[#fef1f0] px-4 py-3 text-sm text-[#9b1c1c]'
-                  : 'flex items-start gap-2 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary'
+                  : 'flex items-start gap-2 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary'
               }
             >
               {schedFeedback.type === 'error' ? (
@@ -440,7 +440,7 @@ export function DoctorSchedulePage() {
               className={
                 leaveFeedback.type === 'error'
                   ? 'flex items-start gap-2 rounded-lg border border-[#f3c6c2] bg-[#fef1f0] px-4 py-3 text-sm text-[#9b1c1c]'
-                  : 'flex items-start gap-2 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary'
+                  : 'flex items-start gap-2 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary'
               }
             >
               {leaveFeedback.type === 'error' ? (

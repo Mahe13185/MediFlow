@@ -3,38 +3,47 @@ import { AnimatedCounter } from '@/components/motion/animated-counter';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
+type StatTone = 'default' | 'yellow' | 'sage' | 'blush' | 'sky';
+
+const TONE_CLASSES: Record<StatTone, string> = {
+  default: 'border-[#DFE3F0] bg-white',
+  yellow: 'border-[#EAD663] bg-[#F7E372]',
+  sage: 'border-[#9AD4AC] bg-[#B5E2C3]',
+  blush: 'border-[#E9B1CA] bg-[#F4C8DB]',
+  sky: 'border-[#9FC3F2] bg-[#B8D4F8]',
+};
+
 interface StatCardProps {
   label: string;
   value: string;
   helper?: string;
   icon?: React.ReactNode;
+  tone?: StatTone;
   className?: string;
 }
 
-export function StatCard({ label, value, helper, icon, className }: StatCardProps) {
+export function StatCard({
+  label,
+  value,
+  helper,
+  icon,
+  tone = 'default',
+  className,
+}: StatCardProps) {
   return (
-    <Card
-      className={cn(
-        'group mf-card-interactive relative overflow-hidden border-[#cfe5df] bg-card',
-        className,
-      )}
-    >
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#073b3a] via-[#087e75] to-[#19c6b0] opacity-80 transition-opacity duration-200 group-hover:opacity-100"
-      />
-      <CardContent className="flex items-start justify-between gap-4 p-5 pt-6">
+    <Card className={cn('group mf-pastel-tile overflow-hidden', TONE_CLASSES[tone], className)}>
+      <CardContent className="flex items-start justify-between gap-4 p-5">
         <div className="min-w-0 space-y-1.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#66817c]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#232A60]/75">
             {label}
           </p>
-          <p className="truncate text-2xl font-bold tracking-tight text-primary sm:text-[1.7rem]">
+          <p className="truncate text-3xl font-extrabold tracking-tight text-[#14193D]">
             <AnimatedCounter value={value} />
           </p>
-          {helper ? <p className="text-xs leading-snug text-muted-foreground">{helper}</p> : null}
+          {helper ? <p className="text-xs leading-snug text-[#232A60]/75">{helper}</p> : null}
         </div>
         {icon ? (
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e5f8f3] to-[#ccf2e8] text-[#087e75] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] transition-transform duration-200 group-hover:scale-105 group-hover:text-[#073b3a]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#232A60] text-white shadow-sm transition-transform duration-200 group-hover:rotate-6 group-hover:scale-105">
             {icon}
           </div>
         ) : null}

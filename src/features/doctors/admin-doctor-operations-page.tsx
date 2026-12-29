@@ -257,7 +257,7 @@ export function AdminDoctorOperationsPage() {
           className={
             banner.type === 'error'
               ? 'flex items-start gap-2 rounded-xl border border-[#f3c6c2] bg-[#fef1f0] px-4 py-3 text-sm text-[#9b1c1c]'
-              : 'flex items-start gap-2 rounded-xl border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary'
+              : 'flex items-start gap-2 rounded-xl border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary'
           }
         >
           {banner.type === 'error' ? (

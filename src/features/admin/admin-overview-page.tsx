@@ -56,8 +56,8 @@ export function AdminOverviewPage() {
           <FloatingBackground variant="hero" />
           <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div className="space-y-2.5">
-              <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3]">
-                <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+              <Badge className="border-[#F4C8DB]/45 bg-white/12 text-[#FBEAF2]">
+                <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#F4C8DB]" />
                 Admin Portal
               </Badge>
               <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
@@ -71,7 +71,7 @@ export function AdminOverviewPage() {
             <Button
               type="button"
               variant="outline"
-              className="shrink-0 border-white/30 bg-white/10 text-white hover:border-[#58e6d0] hover:bg-white/20 hover:text-white"
+              className="shrink-0 border-white/30 bg-white/10 text-white hover:border-[#F4C8DB] hover:bg-white/20 hover:text-white"
               onClick={() => void load()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -109,24 +109,28 @@ export function AdminOverviewPage() {
         <>
           <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" staggerMs={70}>
             <StatCard
+              tone="yellow"
               label="Today's Appointments"
               value={String(stats.todays_appointments)}
               helper="IST hospital day"
               icon={<CalendarClock className="h-5 w-5" />}
             />
             <StatCard
+              tone="sage"
               label="Active Patients"
               value={String(stats.active_patients)}
               helper={`${stats.active_doctors} active doctors`}
               icon={<Users className="h-5 w-5" />}
             />
             <StatCard
+              tone="blush"
               label="Pending Reviews"
               value={String(totalPending)}
               helper={`${stats.pending_doctor_applications} onboarding · ${stats.pending_identity_requests} identity · ${stats.pending_credential_requests} credential`}
               icon={<Stethoscope className="h-5 w-5" />}
             />
             <StatCard
+              tone="sky"
               label="Attention Needed"
               value={String(stats.failed_notifications + stats.open_resolution_tasks)}
               helper={`${stats.open_resolution_tasks} resolution tasks · ${stats.failed_notifications} email alerts`}
@@ -135,7 +139,7 @@ export function AdminOverviewPage() {
           </StaggerContainer>
 
           <ScrollReveal direction="up" delayMs={60}>
-            <Card className="border-[#cfe5df]">
+            <Card className="border-[#DFE3F0]">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Review Queue Breakdown (Live Data)</CardTitle>
                 <CardDescription>
@@ -147,17 +151,17 @@ export function AdminOverviewPage() {
                   {
                     label: 'Doctor Onboarding',
                     count: stats.pending_doctor_applications,
-                    barClass: 'from-[#073b3a] to-[#087e75]',
+                    barClass: 'from-[#232A60] to-[#3B4591]',
                   },
                   {
                     label: 'Identity Requests',
                     count: stats.pending_identity_requests,
-                    barClass: 'from-[#087e75] to-[#19c6b0]',
+                    barClass: 'from-[#F4C8DB] to-[#E99BC0]',
                   },
                   {
                     label: 'Credential Updates',
                     count: stats.pending_credential_requests,
-                    barClass: 'from-[#19c6b0] to-[#58e6d0]',
+                    barClass: 'from-[#B8D4F8] to-[#74A7EE]',
                   },
                 ].map((bar) => (
                   <div key={bar.label} className="space-y-1.5">
@@ -240,11 +244,11 @@ export function AdminOverviewPage() {
         ].map((card) => (
           <div
             key={card.to}
-            className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5"
+            className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#DFE3F0] bg-card p-5"
           >
             <div className="space-y-2">
               <div className="flex items-center gap-2.5 text-primary">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#232A60] transition-transform duration-200 group-hover:scale-105">
                   {card.icon}
                 </div>
                 <p className="text-sm font-semibold">{card.title}</p>

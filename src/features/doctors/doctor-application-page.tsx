@@ -105,7 +105,7 @@ export function DoctorApplicationPage() {
   if (submittedRef) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
-        <Card className="border-[#c5e6dc]">
+        <Card className="border-[#DFE3F0]">
           <CardContent className="flex flex-col items-center space-y-5 p-8 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary text-primary">
               <CheckCircle2 className="h-7 w-7" aria-hidden="true" />

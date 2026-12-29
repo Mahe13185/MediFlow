@@ -52,8 +52,8 @@ export function HelpDeskOverviewPage() {
           <FloatingBackground variant="hero" />
           <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div className="space-y-2.5">
-              <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3]">
-                <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+              <Badge className="border-[#F4C8DB]/45 bg-white/12 text-[#FBEAF2]">
+                <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#F4C8DB]" />
                 Help Desk Portal
               </Badge>
               <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
@@ -66,7 +66,7 @@ export function HelpDeskOverviewPage() {
             </div>
             <Button
               variant="outline"
-              className="shrink-0 border-white/30 bg-white/10 text-white hover:border-[#58e6d0] hover:bg-white/20 hover:text-white"
+              className="shrink-0 border-white/30 bg-white/10 text-white hover:border-[#F4C8DB] hover:bg-white/20 hover:text-white"
               onClick={() => void load()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -103,24 +103,28 @@ export function HelpDeskOverviewPage() {
       ) : stats ? (
         <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" staggerMs={70}>
           <StatCard
+            tone="yellow"
             label="Today's Appointments"
             value={String(stats.todays_appointments)}
             helper={`${stats.awaiting_checkin} awaiting check-in`}
             icon={<CalendarClock className="h-5 w-5" />}
           />
           <StatCard
+            tone="sage"
             label="Active Patients"
             value={String(stats.active_patients)}
             helper="Online & walk-in records"
             icon={<Users className="h-5 w-5" />}
           />
           <StatCard
+            tone="blush"
             label="Identity Requests"
             value={String(stats.pending_identity_requests)}
             helper="Pending verification"
             icon={<ShieldCheck className="h-5 w-5" />}
           />
           <StatCard
+            tone="sky"
             label="Resolution Tasks"
             value={String(stats.open_resolution_tasks)}
             helper="Leave/deactivation follow-ups"
@@ -130,10 +134,10 @@ export function HelpDeskOverviewPage() {
       ) : null}
 
       <StaggerContainer className="grid gap-4 md:grid-cols-3" staggerMs={75}>
-        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5">
+        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#DFE3F0] bg-card p-5">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 text-primary">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#232A60] transition-transform duration-200 group-hover:scale-105">
                 <Search className="h-4 w-4" aria-hidden="true" />
               </div>
               <p className="text-sm font-semibold">Patient Lookup & Walk-Ins</p>
@@ -154,10 +158,10 @@ export function HelpDeskOverviewPage() {
           </Button>
         </div>
 
-        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5">
+        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#DFE3F0] bg-card p-5">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 text-primary">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#232A60] transition-transform duration-200 group-hover:scale-105">
                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
               </div>
               <p className="text-sm font-semibold">Appointment Operations</p>
@@ -177,10 +181,10 @@ export function HelpDeskOverviewPage() {
           </Button>
         </div>
 
-        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#cfe5df] bg-card p-5">
+        <div className="group mf-card-interactive flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#DFE3F0] bg-card p-5">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 text-primary">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#087e75] transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-[#232A60] transition-transform duration-200 group-hover:scale-105">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </div>
               <p className="text-sm font-semibold">Identity-Change Review</p>

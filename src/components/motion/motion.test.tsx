@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AnimatedCounter } from '@/components/motion/animated-counter';
 import { PageTransition } from '@/components/motion/page-transition';
 import { ScrollReveal } from '@/components/motion/scroll-reveal';
+import { SplashIntro } from '@/components/motion/splash-intro';
 import { StaggerContainer } from '@/components/motion/stagger-container';
 
 function mockReducedMotion(enabled: boolean) {
@@ -55,5 +56,23 @@ describe('MediFlow motion primitives', () => {
     );
     expect(screen.getByText('Card A')).toBeInTheDocument();
     expect(screen.getByText('Card B')).toBeInTheDocument();
+  });
+
+  it('skips SplashIntro under prefers-reduced-motion and unmounts cleanly after animation', () => {
+    mockReducedMotion(true);
+    const { unmount } = render(<SplashIntro />);
+    expect(screen.queryByTestId('splash-intro')).not.toBeInTheDocument();
+    unmount();
+
+    vi.useFakeTimers();
+    mockReducedMotion(false);
+    render(<SplashIntro />);
+    expect(screen.getByTestId('splash-intro')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(screen.queryByTestId('splash-intro')).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

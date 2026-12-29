@@ -25,11 +25,11 @@ describe('Routing foundations', () => {
       </AuthProvider>,
     );
 
-    expect(screen.getByRole('heading', { name: /healthcare, connected\./i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /healthcare/i })).toBeInTheDocument();
     expect(screen.getAllByText('Patient Portal').length).toBeGreaterThan(0);
-    expect(screen.getByText('Doctor Portal')).toBeInTheDocument();
-    expect(screen.getByText('Help Desk Portal')).toBeInTheDocument();
-    expect(screen.getByText('Admin Portal')).toBeInTheDocument();
+    expect(screen.getAllByText('Doctor Portal').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Help Desk').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Admin Console').length).toBeGreaterThan(0);
   });
 
   it('renders in-portal 404 for unknown nested portal routes', () => {

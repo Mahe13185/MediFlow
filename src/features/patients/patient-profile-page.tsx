@@ -423,7 +423,7 @@ export function PatientProfilePage() {
       />
 
       {/* Section 1: Read-only Verified Identity */}
-      <Card className="border-[#c5e6dc]">
+      <Card className="border-[#DFE3F0]">
         <CardHeader className="bg-secondary/45">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-primary">
@@ -485,7 +485,7 @@ export function PatientProfilePage() {
                 className={
                   contactFeedback.type === 'error'
                     ? 'flex items-start gap-2.5 rounded-lg border border-[#f3c6c2] bg-[#fef1f0] px-4 py-3 text-sm text-[#9b1c1c]'
-                    : 'flex items-start gap-2.5 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary'
+                    : 'flex items-start gap-2.5 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary'
                 }
               >
                 {contactFeedback.type === 'error' ? (
@@ -683,7 +683,7 @@ export function PatientProfilePage() {
               className={
                 emailFeedback.type === 'error'
                   ? 'flex items-start gap-2.5 rounded-lg border border-[#f3c6c2] bg-[#fef1f0] px-4 py-3 text-sm text-[#9b1c1c]'
-                  : 'flex items-start gap-2.5 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary'
+                  : 'flex items-start gap-2.5 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary'
               }
             >
               {emailFeedback.type === 'error' ? (
@@ -739,7 +739,7 @@ export function PatientProfilePage() {
               className={
                 identityFeedback.type === 'error'
                   ? 'flex items-start gap-2.5 rounded-lg border border-[#f3c6c2] bg-[#fef1f0] px-4 py-3 text-sm text-[#9b1c1c]'
-                  : 'flex items-start gap-2.5 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary'
+                  : 'flex items-start gap-2.5 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary'
               }
             >
               {identityFeedback.type === 'error' ? (

@@ -59,7 +59,7 @@ export function DesignSystemPage() {
               >
                 <span
                   className={`tabular-nums rounded-md px-2 py-0.5 text-xs font-semibold ${
-                    color.darkText ? 'bg-white/75 text-[#263C38]' : 'bg-black/20 text-white'
+                    color.darkText ? 'bg-white/80 text-[#14193D]' : 'bg-black/25 text-white'
                   }`}
                 >
                   {color.hex}

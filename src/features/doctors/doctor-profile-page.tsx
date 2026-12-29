@@ -244,7 +244,7 @@ export function DoctorProfilePage() {
       />
 
       {/* Verified Credentials (Read-only) */}
-      <Card className="border-[#c5e6dc]">
+      <Card className="border-[#DFE3F0]">
         <CardHeader className="bg-secondary/45">
           <div className="flex items-center gap-2 text-primary">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -308,7 +308,7 @@ export function DoctorProfilePage() {
             {profileSuccess ? (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary"
+                className="flex items-start gap-2 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary"
               >
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{profileSuccess}</span>
@@ -422,7 +422,7 @@ export function DoctorProfilePage() {
           {reqSuccess ? (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-lg border border-[#c5e6dc] bg-secondary px-4 py-3 text-sm text-primary"
+              className="flex items-start gap-2 rounded-lg border border-[#DFE3F0] bg-secondary px-4 py-3 text-sm text-primary"
             >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{reqSuccess}</span>

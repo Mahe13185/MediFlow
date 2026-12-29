@@ -23,10 +23,10 @@ export function ScrollProgressBar() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed left-0 right-0 top-0 z-50 h-[2.5px] bg-transparent"
+      className="pointer-events-none fixed left-0 right-0 top-0 z-50 h-[3px] bg-transparent"
     >
       <div
-        className="h-full w-full origin-left bg-gradient-to-r from-[#073b3a] via-[#19c6b0] to-[#58e6d0] transition-transform duration-75"
+        className="h-full w-full origin-left bg-gradient-to-r from-[#232A60] via-[#F4C8DB] to-[#B8D4F8] transition-transform duration-75"
         style={{ transform: `scaleX(${progress})` }}
       />
     </div>

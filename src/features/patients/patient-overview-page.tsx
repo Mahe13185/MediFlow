@@ -224,12 +224,12 @@ export function PatientOverviewPage() {
           <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="border-[#58e6d0]/40 bg-white/12 text-[#e5f8f3] backdrop-blur-sm">
+                <Badge className="border-[#F4C8DB]/45 bg-white/12 text-[#FBEAF2] backdrop-blur-sm">
                   Patient Portal
                 </Badge>
                 {profile.is_active && profile.account_is_active ? (
-                  <Badge className="border-[#58e6d0]/45 bg-[#19c6b0]/25 text-white">
-                    <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#58e6d0]" />
+                  <Badge className="border-[#F4C8DB]/50 bg-[#F4C8DB]/20 text-white">
+                    <span className="mf-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#F4C8DB]" />
                     Active Account
                   </Badge>
                 ) : (
@@ -246,7 +246,7 @@ export function PatientOverviewPage() {
               <div className="flex flex-wrap gap-2.5 pt-1">
                 <Button
                   asChild
-                  className="bg-white from-white to-white text-[#073b3a] shadow-sm hover:bg-[#e5f8f3] hover:from-[#e5f8f3] hover:to-[#e5f8f3]"
+                  className="bg-[#F4C8DB] text-[#14193D] shadow-sm hover:bg-[#F7D7E5]"
                 >
                   <Link to="/patient/appointments">
                     <CalendarClock className="h-4 w-4" aria-hidden="true" />
@@ -256,7 +256,7 @@ export function PatientOverviewPage() {
                 <Button
                   asChild
                   variant="outline"
-                  className="border-white/30 bg-white/10 text-white backdrop-blur-sm hover:border-[#58e6d0] hover:bg-white/20 hover:text-white"
+                  className="border-white/30 bg-white/10 text-white backdrop-blur-sm hover:border-[#F4C8DB] hover:bg-white/20 hover:text-white"
                 >
                   <Link to="/patient/profile">
                     <PencilLine className="h-4 w-4" aria-hidden="true" />
@@ -267,7 +267,7 @@ export function PatientOverviewPage() {
             </div>
 
             <div className="mf-glass-dark shrink-0 rounded-2xl p-5 lg:min-w-[270px]">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#58e6d0]">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#F4C8DB]">
                 Verified Patient ID
               </p>
               <p
@@ -287,7 +287,7 @@ export function PatientOverviewPage() {
                 >
                   {copiedId ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#58e6d0]" aria-hidden="true" />
+                      <Check className="h-3.5 w-3.5 text-[#F4C8DB]" aria-hidden="true" />
                       Copied
                     </>
                   ) : (
@@ -340,10 +340,10 @@ export function PatientOverviewPage() {
 
       {/* Verified Identity Details Card */}
       <ScrollReveal direction="up" delayMs={60}>
-        <Card className="mf-card-interactive overflow-hidden border-[#cfe5df] bg-card">
+        <Card className="mf-card-interactive overflow-hidden border-[#DFE3F0] bg-card">
           <div className="flex items-center justify-between gap-4 border-b border-border/70 bg-secondary/50 px-6 py-4">
             <div className="flex items-center gap-2.5 text-primary">
-              <ShieldCheck className="h-5 w-5 text-[#087e75]" aria-hidden="true" />
+              <ShieldCheck className="h-5 w-5 text-[#232A60]" aria-hidden="true" />
               <p className="text-sm font-semibold">
                 Identity & Contact Details (Read-only summary)
               </p>
@@ -409,7 +409,7 @@ export function PatientOverviewPage() {
 
       {/* Live appointments summary & documents shortcut */}
       <StaggerContainer className="grid gap-6 md:grid-cols-2" staggerMs={90}>
-        <Card className="mf-card-interactive h-full border-[#cfe5df]">
+        <Card className="mf-card-interactive h-full border-[#DFE3F0]">
           <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-primary">
